@@ -9,9 +9,13 @@ description = "Typed Python client for the keepsess SSH/Telnet engine"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
+dynamic = ["urls"]
+
+[project.scripts]
+keepsess-python = "keepsess.__main__:main"
 
 [tool.setuptools]
 packages = ["keepsess"]
 
 [tool.setuptools.package-data]
-keepsess = ["py.typed"]
+keepsess = ["py.typed", "skills/keepsess-python/SKILL.md"]

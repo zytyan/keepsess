@@ -6,7 +6,19 @@
 
 ## 安装或直接导入
 
-从仓库根目录安装到当前 Python 环境：
+在目标项目目录用脚本实际使用的解释器运行下列命令（建议使用虚拟环境）。
+
+```sh
+python /path/to/checkout/python/keepsess_sdk.py install
+python -m keepsess source
+python -m keepsess update
+```
+
+首次安装把仓库中的 SDK 安装到当前 Python 环境，并写入项目的 `.agents/skills/keepsess-python/SKILL.md`。已安装的 SDK 可用 `python -m keepsess install` 将 skill 安装到另一个项目。两个命令都支持 `--skill-dir DIR`，更新时在同一项目目录运行或指定相同目录。更新使用 Git 临时克隆构建记录的拉取仓库的默认分支，即使包版本号相同也会安装新代码。使用源码导入或可编辑安装的开发者可在原检出目录运行 `git pull --ff-only` 后继续使用开发模式。
+
+构建 wheel、源码分发包和三平台引擎时，使用当前分支跟踪的远端拉取地址，分离 HEAD 时使用 origin。设置 `KEEPSESS_PULL_URL` 可指定对外可用的 HTTP(S) 或 SSH 地址，例如构建机使用本地镜像时。发布地址省略 HTTP 认证信息、查询参数和片段。仅有引擎时可运行 `keepsess source` 或读取 MCP 初始化结果的 `_meta.git_pull_url` 查找源码。直接 `go build` 使用项目默认仓库。
+
+单独安装 Python 包也可以使用 pip。在仓库根目录运行
 
 ```sh
 python -m pip install ./python

@@ -6,7 +6,7 @@
 
 ## 安装或直接导入
 
-从仓库根目录安装到当前 Python 环境：
+SDK 和项目配套 skill 的安装、Git 来源查询与更新见 [Python SDK 安装说明](README.md#安装或直接导入)。仅需 Python 包时，从仓库根目录安装到当前 Python 环境：
 
 ```sh
 python -m pip install ./python

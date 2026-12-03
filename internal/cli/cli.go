@@ -34,6 +34,7 @@ const Help = `keepsess — 面向 AI Agent 的持久 SSH / Telnet MCP 工具
   keepsess mcp-skill                    输出 AI 操作指南
   keepsess install [FILE] [--client X]  安装二进制、MCP 配置和 skill
   keepsess install-skill [--dir PATH]   安装 SKILL.md (默认 ./keepsess-skill)
+  keepsess source                       查看此构建的 Git 拉取地址
   keepsess version                     查看版本
   keepsess daemon status|stop|run|upgrade      查询 / 停止 / 前台运行 / 从当前二进制升级共享 daemon
 
@@ -96,6 +97,9 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errout io.Writer
 	switch args[0] {
 	case "help", "--help", "-h":
 		_, e := io.WriteString(out, Help)
+		return e
+	case "source":
+		_, e := fmt.Fprintln(out, buildinfo.GitPullURL)
 		return e
 	case "version":
 		_, e := fmt.Fprintln(out, "keepsess "+buildinfo.String())

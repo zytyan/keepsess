@@ -5,6 +5,12 @@ description: Operate persistent SSH exec or SSH/Telnet console streams through k
 
 # keepsess 0.3 operating skill
 
+For a requested update, find this engine’s Git fetch URL in `initialize._meta.git_pull_url`
+or run `keepsess source`. For Python scripts, use the companion `keepsess-python`
+skill. From the target project run `python /path/to/checkout/python/keepsess_sdk.py install`
+to install the SDK and skill. Later, `python -m keepsess source` shows the SDK’s
+build repository and `python -m keepsess update` refreshes both from it.
+
 ## Quick reference — API contract 2
 
 Server tool names are `connect`, `exec`, `task_signal`, etc., without `sess_`.

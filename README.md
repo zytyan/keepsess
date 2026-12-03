@@ -35,7 +35,9 @@ keepsess install --client codex   # 也支持 claude、cursor、vscode
 需要 Python 3.10+ 和支持工具 API 契约 2 的 keepsess 0.3.x 二进制。在仓库根目录安装，或通过环境变量直接导入：
 
 ```sh
-python -m pip install ./python
+python python/keepsess_sdk.py install  # 安装 SDK 和当前项目的 keepsess-python skill
+python -m keepsess source              # 查询 SDK 的 Git 拉取地址
+python -m keepsess update              # 从该仓库的默认分支更新 SDK 和 skill
 # 免安装时：
 export PYTHONPATH="$PWD/python${PYTHONPATH:+:$PYTHONPATH}"
 # 引擎未加入 PATH 时：
@@ -49,7 +51,7 @@ from keepsess import Keepsess
 with Keepsess() as ks:
     ks.configure(instance_name="Python 巡检")
     conn = ks.connect(
-        protocol="ssh", host=os.environ["SSH_HOST"], port=22,
+        protocol="ssh", mode="exec", host=os.environ["SSH_HOST"], port=22,
         username=os.environ["SSH_USER"], password=os.environ["SSH_PASSWORD"],
     )
     result = ks.exec(session=conn.session, command="uname -a")

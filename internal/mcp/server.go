@@ -726,7 +726,7 @@ func (s *Server) Serve(parent context.Context, in io.Reader, out io.Writer) erro
 				default:
 					version = "2025-11-25"
 				}
-				send(m.ID, map[string]any{"protocolVersion": version, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "keepsess", "version": buildinfo.String()}, "_meta": map[string]any{"instance_id": s.Manager.InstanceID(), "api_contract": APIContract, "available_profiles": s.profileNames(), "web": s.webInfo()}, "instructions": residentInstructions}, 0, "")
+				send(m.ID, map[string]any{"protocolVersion": version, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "keepsess", "version": buildinfo.String()}, "_meta": map[string]any{"instance_id": s.Manager.InstanceID(), "api_contract": APIContract, "git_pull_url": buildinfo.GitPullURL, "available_profiles": s.profileNames(), "web": s.webInfo()}, "instructions": residentInstructions + "\nGit pull URL for updates: " + buildinfo.GitPullURL}, 0, "")
 			case "ping":
 				send(m.ID, map[string]any{}, 0, "")
 			case "tools/list":
