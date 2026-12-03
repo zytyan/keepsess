@@ -18,7 +18,7 @@ func TestTelnetSSHJumpsDeviceAndReconnect(t *testing.T) {
 	for _, count := range []int{1, 2} {
 		t.Run(strings.Repeat("hop-", count), func(t *testing.T) {
 			target := testutil.TelnetSwitch(t)
-			o := options(target, "telnet", "")
+			o := options(target, "telnet", "stream")
 			next := target
 			var stats []*testutil.JumpStats
 			for i := 0; i < count; i++ {

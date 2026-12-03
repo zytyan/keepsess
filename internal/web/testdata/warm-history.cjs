@@ -39,9 +39,12 @@ const assert=require('node:assert/strict');
   await page.evaluate(session=>selectSession(session),old.session);
   assert(await page.evaluate(()=>!replaying&&$('loading').hidden&&!$('warning').hidden&&transcript.rows.some(r=>r.plain==='DELTA-only-once')));
   await page.unrouteAll({behavior:'wait'});await page.evaluate(session=>selectSession(session),old.session);await ready();
-  const humanRequests=[];page.context().once('page',p=>p.on('request',r=>{const url=new URL(r.url());if(url.pathname.endsWith('/api/replay')||url.pathname.endsWith('/api/catalog'))humanRequests.push({path:url.pathname,after:Number(url.searchParams.get('after'))});}));
-  const popup=page.waitForEvent('popup');await page.locator('#open-terminal').click();const human=await popup;await human.waitForFunction(()=>typeof replaying!=='undefined'&&typeof terminal!=='undefined'&&terminal&&!replaying&&socket?.readyState===1);assert.equal(humanRequests.filter(r=>r.path.endsWith('/api/replay')).length,0,'empty human page must not replay unrelated session output');
-  const shellCursor=await human.evaluate(()=>cursor),catalogs=humanRequests.filter(r=>r.path.endsWith('/api/catalog')).length;assert(shellCursor>0);await human.locator('#mode').click();await human.waitForFunction(()=>unlocked);await human.locator('#shell-start').click();await human.waitForFunction(()=>handle&&!replaying&&socket?.readyState===1);assert(humanRequests.filter(r=>r.path.endsWith('/api/replay')).every(r=>r.after>=shellCursor));assert.equal(humanRequests.filter(r=>r.path.endsWith('/api/catalog')).length,catalogs,'shell receipt must not reload the full catalog');assert(await human.evaluate(()=>Array.from({length:terminal.buffer.active.length},(_,i)=>terminal.buffer.active.getLine(i)?.translateToString(true)||'').join('\n').includes('demo@lab')));await human.close();
+  const shellCursor=await page.evaluate(()=>cursor),humanRequests=[];
+  page.on('request',r=>{const url=new URL(r.url());if(url.pathname.endsWith('/api/replay')||url.pathname.endsWith('/api/catalog'))humanRequests.push({path:url.pathname,after:Number(url.searchParams.get('after'))});});
+  await page.locator('#open-terminal').click();await page.waitForFunction(()=>humanSession()&&!replaying&&socket?.readyState===1);
+  assert(humanRequests.some(r=>r.path.endsWith('/api/replay')));
+  assert(humanRequests.every(r=>r.path.endsWith('/api/replay')&&r.after>=shellCursor),'start shell at creation cursor without loading the catalog or parent output');
+  await page.waitForFunction(()=>Array.from({length:terminal.buffer.active.length},(_,i)=>terminal.buffer.active.getLine(i)?.translateToString(true)||'').join('\n').includes('demo@lab'));
   assert.deepEqual(errors,[]);console.log(JSON.stringify({cachedDisplayMs,catchUpWithSwitchMs:restoreMs,rows:restored.rows.length,incrementalRequests:requests.filter(r=>r.after>0).length,utf8SplitPreserved:true,viewportPreserved:true,noInputReplay:true}));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

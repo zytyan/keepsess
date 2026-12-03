@@ -225,12 +225,7 @@ func (s *Store) Connection(instance, session string, secrets bool) (core.Connect
 			return core.ConnectionRecord{}, errors.New("saved credentials could not be read")
 		}
 	}
-	// Session aliases can change after connection; prefer the latest available projection.
-	var meta Record
-	metaDir := filepath.Join(s.root, instance)
-	if privateConnectionRead(filepath.Join(metaDir, session+".meta"), &meta) == nil && meta.Event.Session == session {
-		r.Name = meta.Event.Name
-	}
+	s.loadConnectionName(&r)
 	r.Target.HasPassword = r.Target.Password != ""
 	if !secrets {
 		r.Target.Password = ""
@@ -242,6 +237,15 @@ func (s *Store) Connection(instance, session string, secrets bool) (core.Connect
 		}
 	}
 	return r, nil
+}
+
+func (s *Store) loadConnectionName(r *core.ConnectionRecord) {
+	// Session aliases can change after connection; prefer the latest available projection.
+	var meta Record
+	metaDir := filepath.Join(s.root, r.Instance)
+	if privateConnectionRead(filepath.Join(metaDir, r.Session+".meta"), &meta) == nil && meta.Event.Session == r.Session {
+		r.Name = meta.Event.Name
+	}
 }
 
 // Browser edits have their own file: the owning agent never overwrites them on reconnect.

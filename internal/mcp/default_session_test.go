@@ -20,7 +20,7 @@ func TestStdioExecOptionalSession(t *testing.T) {
 	}
 	addr, _ := testutil.SSH(t)
 	args := connectArgs(addr)
-	args["protocol"], args["username"], args["password"] = "ssh", "test", "test"
+	args["protocol"], args["username"], args["password"], args["mode"] = "ssh", "test", "test", "exec"
 	id := call("connect", "connect", args)["session"].(string)
 	v := call("exec", "exec", map[string]any{"command": "both"})
 	if v["session"] != id || v["exit_code"] != float64(0) {

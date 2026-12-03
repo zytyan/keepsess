@@ -1,11 +1,14 @@
 package mcp
 
 import (
+	"io"
+	"net"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/zytyan/keepsess/internal/core"
 	"github.com/zytyan/keepsess/internal/testutil"
 )
 
@@ -41,6 +44,7 @@ func TestFlatConnectConfigureSendReadAndJumpThroughMCP(t *testing.T) {
 	jump, key, _ := testutil.SSHJump(t, target, false)
 	jargs := connectArgs(jump)
 	delete(jargs, "protocol")
+	delete(jargs, "mode")
 	jargs["username"], jargs["password"], jargs["host_key"] = "jump-user", "jump-secret", key
 	args := connectArgs(target)
 	args["protocol"], args["username"], args["password"], args["mode"] = "ssh", "test", "test", "stream"
@@ -84,4 +88,38 @@ func TestFlatConnectConfigureSendReadAndJumpThroughMCP(t *testing.T) {
 		t.Fatal(conf)
 	}
 	call("close", map[string]any{"session": id})
+}
+
+func TestInvalidSendCannotWriteLineEnding(t *testing.T) {
+	received := make(chan string, 1)
+	addr := testutil.Listen(t, func(conn net.Conn) {
+		b, _ := io.ReadAll(conn)
+		received <- string(b)
+	})
+	s := &Server{Manager: core.NewManager()}
+	defer s.Manager.CloseAll()
+	conn := directCall(t, s, "connect", connectArgs(addr))
+	id := conn["session"]
+	for _, args := range []map[string]any{
+		{"session": id, "data": nil},
+		{"session": id, "text": nil},
+		{"session": id, "handle": "", "data": "ambiguous"},
+	} {
+		args["collect_output"] = false
+		if v := directCall(t, s, "sendline_text", args); v["error"] == nil {
+			t.Fatal("invalid input accepted", v)
+		}
+	}
+	if v := directCall(t, s, "sendline_text", map[string]any{"session": id, "data": "", "collect_output": false}); v["input_state"] != "sent" {
+		t.Fatal(v)
+	}
+	directCall(t, s, "close", map[string]any{"session": id})
+	select {
+	case got := <-received:
+		if got != "\r\n" {
+			t.Fatalf("wire bytes %q, want one line ending", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("endpoint did not close")
+	}
 }

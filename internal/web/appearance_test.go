@@ -1,45 +1,53 @@
 package web
 
 import (
-	"bytes"
 	"encoding/json"
-	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/zytyan/keepsess/internal/settings"
 )
 
-func TestAppearanceAPI(t *testing.T) {
+func TestAppearanceAPIIsReadOnly(t *testing.T) {
 	home := t.TempDir()
-	_, err := settings.LoadHome(home)
-	if err != nil {
+	const config = "[web.appearance]\nenabled = false\nrules = []\n"
+	path := filepath.Join(home, ".keepsess.toml")
+	if err := os.WriteFile(path, []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
 	s, _, _ := setup(t, Options{Listen: "127.0.0.1:0", BasePath: "/console/", SettingsHome: home})
-	value := settings.DefaultAppearance()
-	value.Rules[0].Pattern = "hello"
-	body, _ := json.Marshal(value)
-	for _, tc := range []struct {
-		origin, content string
-		status          int
-	}{{"", "application/json", 403}, {"http://evil.example", "application/json", 403}, {strings.TrimSuffix(s.Info().URL, "/console/"), "text/plain", 403}, {strings.TrimSuffix(s.Info().URL, "/console/"), "application/json", 200}} {
-		req, _ := http.NewRequest("POST", s.Info().URL+"api/appearance", bytes.NewReader(body))
-		req.Header.Set("Origin", tc.origin)
-		req.Header.Set("Content-Type", tc.content)
-		res, e := http.DefaultClient.Do(req)
-		if e != nil {
-			t.Fatal(e)
-		}
-		b, _ := io.ReadAll(res.Body)
-		res.Body.Close()
-		if res.StatusCode != tc.status {
-			t.Fatalf("%+v: %d %s", tc, res.StatusCode, b)
-		}
+	url := s.Info().URL + "api/appearance"
+	res, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
 	}
-	cfg, err := settings.LoadHome(home)
-	if err != nil || cfg.Web.Appearance.Rules[0].Pattern != "hello" {
-		t.Fatal(cfg.Web.Appearance, err)
+	defer res.Body.Close()
+	var body struct {
+		Appearance *settings.Appearance
+		Defaults   *settings.Appearance
+	}
+	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusOK || body.Appearance == nil || body.Appearance.Enabled || body.Defaults == nil || !body.Defaults.Enabled {
+		t.Fatal(res.StatusCode, body)
+	}
+	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(`{"enabled":true,"rules":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Origin", strings.TrimSuffix(s.Info().URL, "/console/"))
+	req.Header.Set("Content-Type", "application/json")
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	got, err := os.ReadFile(path)
+	if err != nil || res.StatusCode != http.StatusMethodNotAllowed || string(got) != config {
+		t.Fatal("appearance POST must leave configuration intact", res.StatusCode, err)
 	}
 }

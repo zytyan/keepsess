@@ -118,6 +118,7 @@ class SyncMethods:
 
     def connect(
         self, *,
+        mode: Literal['stream', 'exec'],
         backpressure_bytes: int | str | None = None,
         config: dict[str, Any] | None = None,
         connect_timeout_ms: int | str | None = None,
@@ -146,7 +147,6 @@ class SyncMethods:
         line_end: str | None = None,
         max_input_bytes: int | str | None = None,
         max_output_bytes: int | str | None = None,
-        mode: Literal['stream', 'exec'] | None = None,
         name: str | None = None,
         output_decode_error_action: str | None = None,
         output_decode_errors: str | None = None,
@@ -170,8 +170,9 @@ class SyncMethods:
         username: str | None = None,
         write_timeout_ms: int | str | None = None,
     ) -> ConnectResult:
-        'Choose mode BEFORE connecting: SSH servers use exec (default); switches, routers, console shells and Telnet use stream with sendline_text/read. Do not probe by executing a command or retry in another mode automatically. Create a persistent connection and short handle; no terminal output consumed. Optional ssh_jumps (old jumps rejected) are ordered SSH forwarding hops to either an SSH or Telnet target. protocol describes the target. Telnet requires stream; login input remains explicit via send/read. Telnet peer identity is not inferred from a jump. SSH exec has exit status; stream is bidirectional with no input/output attribution. Connect/reconnect return compact SSH peer server/key identity; no identity shell commands. No automatic reconnect/replay; reconnect is explicit. Telnet is plaintext.'
+        'Choose mode BEFORE connecting: explicitly pass mode on every call, including with a profile. Use exec for independent SSH commands. Switches, routers, console shells and Telnet use stream with sendline_text/read. Do not probe by executing a command or retry in another mode automatically. Create a persistent connection and short handle; no terminal output consumed. Optional ssh_jumps (old jumps rejected) are ordered SSH forwarding hops to either an SSH or Telnet target. protocol describes the target. Telnet requires stream; login input remains explicit via send/read. Telnet peer identity is not inferred from a jump. SSH exec has exit status; stream is bidirectional with no input/output attribution. Connect/reconnect return compact SSH peer server/key identity; no identity shell commands. No automatic reconnect/replay; reconnect is explicit. Telnet is plaintext.'
         arguments = {
+            'mode': mode,
             'backpressure_bytes': backpressure_bytes,
             'config': config,
             'connect_timeout_ms': connect_timeout_ms,
@@ -200,7 +201,6 @@ class SyncMethods:
             'line_end': line_end,
             'max_input_bytes': max_input_bytes,
             'max_output_bytes': max_output_bytes,
-            'mode': mode,
             'name': name,
             'output_decode_error_action': output_decode_error_action,
             'output_decode_errors': output_decode_errors,
@@ -1369,6 +1369,7 @@ class AsyncMethods:
 
     async def connect(
         self, *,
+        mode: Literal['stream', 'exec'],
         backpressure_bytes: int | str | None = None,
         config: dict[str, Any] | None = None,
         connect_timeout_ms: int | str | None = None,
@@ -1397,7 +1398,6 @@ class AsyncMethods:
         line_end: str | None = None,
         max_input_bytes: int | str | None = None,
         max_output_bytes: int | str | None = None,
-        mode: Literal['stream', 'exec'] | None = None,
         name: str | None = None,
         output_decode_error_action: str | None = None,
         output_decode_errors: str | None = None,
@@ -1421,8 +1421,9 @@ class AsyncMethods:
         username: str | None = None,
         write_timeout_ms: int | str | None = None,
     ) -> ConnectResult:
-        'Choose mode BEFORE connecting: SSH servers use exec (default); switches, routers, console shells and Telnet use stream with sendline_text/read. Do not probe by executing a command or retry in another mode automatically. Create a persistent connection and short handle; no terminal output consumed. Optional ssh_jumps (old jumps rejected) are ordered SSH forwarding hops to either an SSH or Telnet target. protocol describes the target. Telnet requires stream; login input remains explicit via send/read. Telnet peer identity is not inferred from a jump. SSH exec has exit status; stream is bidirectional with no input/output attribution. Connect/reconnect return compact SSH peer server/key identity; no identity shell commands. No automatic reconnect/replay; reconnect is explicit. Telnet is plaintext.'
+        'Choose mode BEFORE connecting: explicitly pass mode on every call, including with a profile. Use exec for independent SSH commands. Switches, routers, console shells and Telnet use stream with sendline_text/read. Do not probe by executing a command or retry in another mode automatically. Create a persistent connection and short handle; no terminal output consumed. Optional ssh_jumps (old jumps rejected) are ordered SSH forwarding hops to either an SSH or Telnet target. protocol describes the target. Telnet requires stream; login input remains explicit via send/read. Telnet peer identity is not inferred from a jump. SSH exec has exit status; stream is bidirectional with no input/output attribution. Connect/reconnect return compact SSH peer server/key identity; no identity shell commands. No automatic reconnect/replay; reconnect is explicit. Telnet is plaintext.'
         arguments = {
+            'mode': mode,
             'backpressure_bytes': backpressure_bytes,
             'config': config,
             'connect_timeout_ms': connect_timeout_ms,
@@ -1451,7 +1452,6 @@ class AsyncMethods:
             'line_end': line_end,
             'max_input_bytes': max_input_bytes,
             'max_output_bytes': max_output_bytes,
-            'mode': mode,
             'name': name,
             'output_decode_error_action': output_decode_error_action,
             'output_decode_errors': output_decode_errors,

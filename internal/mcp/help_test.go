@@ -141,7 +141,7 @@ func TestStdioProgressiveHelpAndCommandWorkflow(t *testing.T) {
 	}
 	addr, _ := testutil.SSH(t)
 	args := connectArgs(addr)
-	args["protocol"], args["username"], args["password"] = "ssh", "test", "test"
+	args["protocol"], args["username"], args["password"], args["mode"] = "ssh", "test", "test", "exec"
 	c.tool(t, "connect", "connect", args)
 	id := structured(t, c.receive(t, "connect", time.Second))["session"]
 	c.tool(t, "run", "exec", map[string]any{"session": id, "command": "both", "collect_output": false})

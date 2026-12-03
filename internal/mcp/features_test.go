@@ -22,7 +22,7 @@ func TestNamedSessionsTasksInstanceDiagnosticsAndViews(t *testing.T) {
 	}
 	addr, _ := testutil.SSH(t)
 	args := connectArgs(addr)
-	args["protocol"], args["username"], args["password"], args["name"] = "ssh", "test", "test", "prod"
+	args["protocol"], args["username"], args["password"], args["name"], args["mode"] = "ssh", "test", "test", "prod", "exec"
 	v := call("connect", args)
 	id := v["session"]
 	instance := v["instance_id"]
@@ -79,6 +79,7 @@ func TestHopErrorsIdentifyEndpointAndOrigin(t *testing.T) {
 	addr, key, _ := testutil.SSHJump(t, target, false)
 	jump := connectArgs(addr)
 	delete(jump, "protocol")
+	delete(jump, "mode")
 	jump["username"], jump["password"], jump["host_key"] = "jump-user", "jump-secret", key
 	args := connectArgs(target)
 	args["protocol"], args["username"], args["password"], args["host_key"] = "ssh", "test", "test", "SHA256:bad"

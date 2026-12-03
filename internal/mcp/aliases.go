@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/zytyan/keepsess/internal/core"
@@ -149,17 +150,32 @@ func preferredParameter(tool, name string) string {
 	return name
 }
 
-// AcceptedParameterAliases supports generated clients without expanding MCP discovery.
-func AcceptedParameterAliases(tool string) map[string]string {
-	props := definitions[tool]["inputSchema"].(map[string]any)["properties"].(map[string]any)
-	out := map[string]string{}
-	for _, group := range parameterAliases(tool) {
-		if props[group.canonical] == nil {
-			continue
+// SDKTools includes every accepted argument, including aliases and configuration
+// overrides hidden from discovery. Generate client signatures from private copies.
+func SDKTools() []any {
+	out := make([]any, 0, len(toolOrder))
+	for _, name := range toolOrder {
+		source := definitions[name]["inputSchema"].(map[string]any)
+		def := cloneMap(definitions[name])
+		input := def["inputSchema"].(map[string]any)
+		props := input["properties"].(map[string]any)
+		if props["encoding"] != nil {
+			props["config"] = map[string]any{"type": "object", "description": "Legacy nested configuration; explicit top-level values win."}
 		}
-		for _, alias := range group.aliases {
-			out[alias] = group.canonical
+		required := slices.Clone(source["required"].([]string))
+		for _, group := range parameterAliases(name) {
+			field, ok := props[group.canonical]
+			if !ok {
+				continue
+			}
+			for _, alias := range group.aliases {
+				props[alias] = field
+			}
+			// Callers may satisfy this requirement using any name in the group.
+			required = slices.DeleteFunc(required, func(key string) bool { return key == group.canonical })
 		}
+		input["required"] = required
+		out = append(out, def)
 	}
 	return out
 }

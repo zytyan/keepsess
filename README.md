@@ -4,7 +4,7 @@
 
 - SSH 支持独立命令、交互任务、跳板、文件传输与 TCP/SOCKS5 隧道；Telnet 使用内部实现。
 - 连接和任务由常驻进程持有，支持并发、有界读取、取消、只读保护和明确的发送回执。
-- 纯 Go，固定 Go 1.22.1，`CGO_ENABLED=0`；支持 Linux amd64/arm64、Windows amd64。
+- 纯 Go，最低 Go 版本见 go.mod，`CGO_ENABLED=0`；支持 Linux amd64/arm64、Windows amd64。
 
 ## 安装与启动
 
@@ -32,7 +32,7 @@ keepsess install --client codex   # 也支持 claude、cursor、vscode
 
 ## Python 自动化
 
-需要 Python 3.10+ 和 keepsess 0.3.x 二进制。在仓库根目录安装，或通过环境变量直接导入：
+需要 Python 3.10+ 和支持工具 API 契约 2 的 keepsess 0.3.x 二进制。在仓库根目录安装，或通过环境变量直接导入：
 
 ```sh
 python -m pip install ./python
@@ -60,7 +60,7 @@ with Keepsess() as ks:
 
 当前工具契约为 `2`：服务端工具名使用 `connect` / `exec`，删除旧 `sess_` 前缀；客户端可自动加 `keepsess_`。升级后刷新工具列表、更新 skill 和 Python 调用。`initialize._meta` / `list` 展示 `api_contract` 及 `instance_id`。
 
-可在 `~/.keepsess.toml` 配置命名连接配方，再显式 `connect(profile="server")` 建立新连接；不会恢复旧 session 或重放输入。配置示例见 [使用文档](docs/usage.md#命名连接-profile)。
+MCP 每次新建连接都必须显式传 `mode`。人类在网页新开的 Shell 默认使用 `stream`。可在 `~/.keepsess.toml` 配置命名连接配方，再显式 `connect(profile="server", mode="exec")` 建立新连接；不会恢复旧 session 或重放输入。配置示例见 [使用文档](docs/usage.md#命名连接-profile)。
 
 ## 核心使用规则
 
@@ -82,7 +82,7 @@ with Keepsess() as ks:
 
 终端优先使用离线内嵌的 WebGL addon 渲染，显卡不可用或上下文丢失时回退 DOM，不重放输入。Ctrl+F 打开统一查找面板，在所有终端页面列出当前已加载内容的匹配行，点击跳转；不会搜索尚未加载的磁盘历史。主 SSH exec 视图还能只显示匹配行，并按任务内部取前后 0–50 行上下文。“设置”提供夜间（默认）、日间或跟随系统主题、10–24px 终端字号、11–18px 统一界面字号和滚动历史调整。显示、高亮和过滤偏好保存在当前浏览器 localStorage，可导入导出 JSON。
 
-主页面默认只读，SSH stream 和 Telnet 可直接点击“只读”按钮解锁输入，操作原会话；会话切换复用页面内终端历史和滚动位置，只补新增输出，返回后恢复只读。SSH exec 主页面保持只读，输出连续显示，命令历史默认收起。命令与连续输出共用同 task 色带，侧栏默认收起，点击展开来源和逐行接收时间；PTY、Telnet 和旧记录无法区分时标为混合或未知，缺失时间不补造。可按来源、输出流和文本过滤，不影响原始历史。点击“打开终端”在新标签页操作；右上角“只读”按钮按下时只读，点击松开启用输入，按钮文字固定：SSH exec 启动独立登录 Bash/PTY，stream 操作原会话；关闭标签页不结束 shell，重开恢复观察，显式结束只尝试 TERM，不保证退出。
+主页面默认只读，SSH stream 和 Telnet 可直接点击“只读”按钮解锁输入，操作原会话；会话切换复用页面内终端历史和滚动位置，只补新增输出，返回后恢复只读。SSH exec 主页面保持只读，输出连续显示，命令历史默认收起。命令与连续输出共用同 task 色带，侧栏默认收起，点击展开来源和逐行接收时间；PTY、Telnet 和旧记录无法区分时标为混合或未知，缺失时间不补造。可按来源、输出流和文本过滤，不影响原始历史。SSH exec 会话点击“新建 Shell”，会在当前页打开独立登录 Bash/PTY（xterm-256color，启用 ECHO）。每次点击分配独立的 shN，侧栏可切换和恢复，MCP 会话及任务列表对 AI 隐藏这些终端。各终端共用原 SSH 传输，受其 read_only 约束；切换、刷新或关闭网页会恢复只读，显式结束尝试 TERM。SSH stream 和 Telnet 仍操作原会话。
 
 服务端配置读取 `~/.keepsess.toml`，首次启动自动生成。`[web] enabled=false` 禁用本进程的 Web/历史；网页高亮首次使用服务端默认值，此后仅保存在浏览器，不回写配置。修改其他 Web/history 配置后执行 `keepsess daemon stop`，修改历史目录还需重启原进程。
 

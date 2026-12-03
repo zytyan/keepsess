@@ -8,7 +8,7 @@
 
 - API 契约 2 保持 30 工具，公开名称去掉 sess_，客户端可加 keepsess_；错误、帮助、CLI、两份 skill、Python 生成方法和示例同步迁移。固定 ID 与当前别名继续共用 session/handle，保留命名模式限制。
 - 未知/缺失参数提供确定性纠正和无用户数据的最小示例；busy/任务容量与 output_limit/scan_limit 提供 guidance/next_action/next_arguments。真实 SSH 分页测试逐页使用返回参数，保留过滤条件，重建完整输出且确认命令仅执行一次；历史续读参数保持 offset=end。
-- ~/.keepsess.toml 显式命名配方，connect(profile=...) 创建新连接；限制目的地/路由/信任覆盖，不恢复 live session、不选择 last、不重放。配置重载、权限、非法配置、密码不泄漏及跨 Agent 进程新建连接均覆盖。initialize/list 展示 api_contract 与配方名字，未知引用不冒称进程重启。
+- ~/.keepsess.toml 显式命名配方，connect(profile=..., mode=...) 创建新连接；限制目的地/路由/信任覆盖，不恢复 live session、不选择 last、不重放。配置重载、权限、非法配置、密码不泄漏及跨 Agent 进程新建连接均覆盖。initialize/list 展示 api_contract 与配方名字，未知引用不冒称进程重启。
 - 本机真实 SSH 协议模拟器拒绝一次 exec 后，同一 transport 后续命令仍返回双流和退出状态；未声称复现外部厂商设备问题。
 - Go 1.22.1 全仓 CGO_ENABLED=0 普通测试、全仓 race、go vet 通过；linux/amd64、linux/arm64、windows/amd64 CGO_ENABLED=0 构建通过。Buf FILE 比较冻结基线及修改前 HEAD 契约均通过；本地未提供发布 tag，未声称另行比较未知发布产物。
 - Python 3.13 全部 26 项测试通过，包含真实引擎 SSH/Telnet、交互任务、Web 归档、profile 跨进程及 sync/async close(session=...) 不关闭客户端。close() 无参数仍关闭客户端。generate.py --check、skill validator、两份 skill 一致性与 git diff --check 通过。

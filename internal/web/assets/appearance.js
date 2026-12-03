@@ -1,7 +1,7 @@
 'use strict';
 const DARK_TERMINAL_THEME={background:'#0a1019',foreground:'#e5edf5',cursor:'#83e6d0',selectionBackground:'#42647d',black:'#66768c',red:'#ff8585',green:'#83e6b0',yellow:'#ffd479',blue:'#8dbaff',magenta:'#d3a6ff',cyan:'#88d8ff',white:'#e5edf5',brightBlack:'#a1b0c4',brightRed:'#ffadad',brightGreen:'#b1f5cd',brightYellow:'#ffe6a6',brightBlue:'#b6d3ff',brightMagenta:'#e5c9ff',brightCyan:'#b8edff',brightWhite:'#ffffff'};
 const TERMINAL_APPEARANCE={theme:DARK_TERMINAL_THEME,minimumContrastRatio:4.5,allowProposedApi:true};
-let appearance={enabled:false,rules:[]},appearanceDefaults=appearance,appearanceWritable=false;
+let appearance={enabled:false,rules:[]},appearanceDefaults=appearance;
 const terminalHighlights=new Set();
 function highlightNotice(message){document.getElementById('highlight-status').textContent=message;const notice=document.getElementById('highlight-notice');notice.textContent=message;notice.hidden=!message;}
 function applyAppearance(value){appearance={...value,rules:value.rules||[]};highlightNotice('');highlightEngine.reset();for(const h of terminalHighlights)h.configure();}
@@ -216,14 +216,13 @@ let previewTerminal=null,appearanceOriginal=null;
 async function initAppearance(){
  try{
   const response=await fetch('api/appearance');if(!response.ok)throw Error(await response.text());const data=await response.json();
-  appearanceDefaults=data.defaults;appearanceWritable=true;applyAppearance(preferences.appearance||data.appearance);
+  appearanceDefaults=data.defaults;applyAppearance(preferences.appearance||data.appearance);
  if(!preferences.appearance){try{savePreferences({appearance:data.appearance});}catch(e){highlightNotice(e.message);}}
- }catch(e){appearanceWritable=true;if(preferences.appearance)applyAppearance(preferences.appearance);else highlightNotice('无法加载默认高亮配置：'+e.message);}
+ }catch(e){if(preferences.appearance)applyAppearance(preferences.appearance);else highlightNotice('无法加载默认高亮配置：'+e.message);}
  const el=id=>document.getElementById(id);
  el('appearance-open').onclick=()=>{
   appearanceOriginal=cloneAppearance(appearance);renderAppearanceForm(appearance);el('appearance-dialog').showModal();
   if(!previewTerminal){previewTerminal=new Terminal({...TERMINAL_APPEARANCE,cols:65,rows:7,scrollback:0,disableStdin:true,fontFamily:WEB_FONT_FAMILY,fontSize:14,convertEol:true});previewTerminal.open(el('highlight-preview'));attachTerminalRenderer(previewTerminal);attachTerminalAppearance(previewTerminal);previewTerminal.write('ERROR: connection failed\nWARNING: retry disabled\nLink is UP  GigabitEthernet1/0/1\nProtocol is DOWN  192.168.1.10\nMAC 00:11:22:aa:bb:cc  0 errors\n中文测试 自定义关键词\n\x1b[35mERROR: 远端 ANSI 颜色保留\x1b[0m');}
-  el('highlight-save').disabled=!appearanceWritable;
  };
  el('highlight-add').onclick=()=>{try{const a=readAppearanceForm();if(a.rules.length>=32)throw Error('最多 32 条规则。');a.rules.push({name:'自定义',pattern:'关键词',enabled:true,regex:false,case_sensitive:false,override_ansi:false,foreground:'#ffd479',background:''});renderAppearanceForm(a);}catch(e){highlightNotice(e.message);}};
  el('highlight-defaults').onclick=()=>renderAppearanceForm(cloneAppearance(appearanceDefaults));
@@ -231,7 +230,7 @@ async function initAppearance(){
  el('highlight-save').onclick=async()=>{
   try{const value=readAppearanceForm();el('highlight-save').disabled=true;await validateHighlightRules(value.rules);
    savePreferences({appearance:value});applyAppearance(value);appearanceOriginal=cloneAppearance(appearance);highlightNotice('已保存到当前浏览器。');
-  }catch(e){highlightNotice('保存失败：'+e.message);}finally{el('highlight-save').disabled=!appearanceWritable;}
+  }catch(e){highlightNotice('保存失败：'+e.message);}finally{el('highlight-save').disabled=false;}
  };
  el('appearance-close').onclick=()=>el('appearance-dialog').close();
  el('appearance-dialog').addEventListener('close',()=>{if(appearanceOriginal)applyAppearance(appearanceOriginal);});

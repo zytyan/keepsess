@@ -63,7 +63,7 @@ class EngineTests(unittest.TestCase):
         for _ in range(2):
             with Keepsess(BINARY, env=self.env) as client:
                 self.assertEqual(client.meta.available_profiles, ['fixture'])
-                conn = client.connect(profile='fixture', name='console')
+                conn = client.connect(profile='fixture', mode='stream', name='console')
                 peer, _ = listener.accept()
                 self.addCleanup(peer.close)
                 self.assertTrue(conn.connected)
@@ -144,7 +144,7 @@ class EngineTests(unittest.TestCase):
         self.addCleanup(stop)
         host, port = fixture.stdout.readline().strip().split(':')
         client = self.client()
-        conn = client.connect(protocol='ssh', host=host, port=int(port),
+        conn = client.connect(protocol='ssh', mode='exec', host=host, port=int(port),
                                    username='fixture', password='sdk-fixture')
         result = client.exec(session_id=conn.session, cmd='SDK_DUAL', execution_timeout_ms=2000)
         self.assertEqual(result.exit_code, 7)

@@ -23,7 +23,7 @@ func TestConnectionManagementAPI(t *testing.T) {
 	addr := testutil.TelnetSwitch(t)
 	host, port, _ := net.SplitHostPort(addr)
 	n, _ := strconv.Atoi(port)
-	v, err := m.Connect(context.Background(), core.Options{Host: host, Port: n, Protocol: "telnet", Username: "original", Password: "original-secret"})
+	v, err := m.Connect(context.Background(), core.Options{Host: host, Port: n, Protocol: "telnet", Mode: "stream", Username: "original", Password: "original-secret"})
 	if err != nil {
 		t.Fatal(err)
 	}

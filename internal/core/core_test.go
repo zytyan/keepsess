@@ -705,7 +705,7 @@ func TestSSHExecStillHonorsCancellationAndOutputBudget(t *testing.T) {
 	deadline := time.Now().Add(time.Second)
 	for {
 		s.mu.Lock()
-		running := s.runningLocked()
+		running := s.runningLocked(true)
 		s.mu.Unlock()
 		if running {
 			break

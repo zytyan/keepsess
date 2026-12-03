@@ -167,3 +167,65 @@ func TestConnectionGroupsManualChangesAndClear(t *testing.T) {
 		}
 	}
 }
+
+func TestConnectionIndexAcrossWriters(t *testing.T) {
+	root := t.TempDir()
+	writer, err := Open(root, "active", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := connectionFixture("active", "s1", "telnet")
+	if err := writer.RecordConnection(first); err != nil {
+		t.Fatal(err)
+	}
+	writer.Close()
+	reader, err := View(root, "daemon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	ctx := context.Background()
+	page, err := reader.GroupedConnections(ctx, "", 1)
+	if err != nil || len(page.Items) != 1 {
+		t.Fatal(page, err)
+	}
+	key := page.Items[0].Key
+	if page.Items[0].Target.Password != "" || !page.Items[0].Target.HasPassword {
+		t.Fatal("metadata not redacted")
+	}
+	if len(page.Items[0].SSHJumps) > 0 {
+		page.Items[0].SSHJumps[0].Host = "mutated"
+	}
+	idx := reader.connectionIndex.metadata
+	cached, err := reader.ConnectionGroup(ctx, key, false)
+	if err != nil || reader.connectionIndex.metadata != idx || len(cached.SSHJumps) > 0 && cached.SSHJumps[0].Host == "mutated" {
+		t.Fatal("warm summary not isolated", err)
+	}
+	editor, err := View(root, "editor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer editor.Close()
+	if err := editor.SaveConnectionCredentials("active", "s1", "replacement", savedPassword("new-password")); err != nil {
+		t.Fatal(err)
+	}
+	page, err = reader.GroupedConnections(ctx, "", 10)
+	if err != nil || len(page.Items) != 2 || reader.connectionIndex.metadata == idx {
+		t.Fatal("cross-process publication did not refresh index", err)
+	}
+	for _, item := range page.Items {
+		if item.Key == key && item.CanEdit {
+			t.Fatal("archived credentials still editable")
+		}
+		if item.Target.Password != "" || len(item.PasswordChanges) != 0 {
+			t.Fatal("secret escaped metadata")
+		}
+	}
+	reader.indexGate <- struct{}{}
+	defer func() { <-reader.indexGate }()
+	deadline, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
+	defer cancel()
+	if _, err := reader.GroupedConnections(deadline, "", 1); err != context.DeadlineExceeded {
+		t.Fatal("waiting index reader ignored deadline", err)
+	}
+}

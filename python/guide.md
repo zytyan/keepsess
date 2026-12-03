@@ -2,7 +2,7 @@
 
 复用 keepsess Go 引擎的 Python 库：30 个 MCP 同名方法、显式关键字参数、dataclass 返回值、同步/异步客户端。运行时只依赖 Python 标准库。
 
-需要 Python **3.10+** 和独立安装的 **keepsess 0.3.x** 可执行文件。Python 包不下载或捆绑二进制，不重新实现 SSH/Telnet。
+需要 Python **3.10+** 和独立安装且支持工具 API 契约 2 的 **keepsess 0.3.x** 可执行文件。Python 包不下载或捆绑二进制，不重新实现 SSH/Telnet。
 
 ## 安装或直接导入
 
@@ -30,7 +30,7 @@ $env:KEEPSESS_BINARY = "$PWD\dist\keepsess-windows-amd64.exe"
 python -c "from keepsess import Keepsess; print(Keepsess)"
 ```
 
-`KEEPSESS_BINARY` 是可执行文件路径，不是 shell 命令；也可以用 `Keepsess(binary="/path/to/keepsess")` 显式指定。都不设置时从 PATH 查找 `keepsess`。安装/导入 Python 包不需要 Go；从本仓库构建二进制仍按项目的 Go 1.22.1 构建说明进行。
+`KEEPSESS_BINARY` 是可执行文件路径，不是 shell 命令；也可以用 `Keepsess(binary="/path/to/keepsess")` 显式指定。都不设置时从 PATH 查找 `keepsess`。安装/导入 Python 包不需要 Go；从本仓库构建二进制仍按go.mod 声明的最低 Go 版本和项目构建说明进行。
 
 ## SSH 执行
 
@@ -41,7 +41,7 @@ from keepsess import Keepsess, ToolError
 with Keepsess() as ks:
     ks.configure(instance_name="Python 巡检")
     conn = ks.connect(
-        protocol="ssh", host=os.environ["SSH_HOST"], port=22,
+        protocol="ssh", mode="exec", host=os.environ["SSH_HOST"], port=22,
         username=os.environ["SSH_USER"], password=os.environ["SSH_PASSWORD"],
         # 如需主机验证，显式指定 host_key 或 known_hosts；继承引擎默认策略。
     )

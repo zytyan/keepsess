@@ -37,6 +37,7 @@ func TestSSHJumpsNameAndTelnetTarget(t *testing.T) {
 	addr, key, _ := testutil.SSHJump(t, target, false)
 	jump := connectArgs(addr)
 	delete(jump, "protocol")
+	delete(jump, "mode")
 	jump["username"], jump["password"], jump["host_key"] = "jump-user", "jump-secret", key
 	args := connectArgs(target)
 	args["ssh_jumps"] = []any{jump}

@@ -49,7 +49,7 @@ function attachTerminalInput(term,send){
    keyText=key;
    // Map only a physical, unmodified Backspace. Paste and IME stay literal.
    const plainBackspace=domEvent.key==='Backspace'&&!domEvent.ctrlKey&&!domEvent.altKey&&!domEvent.metaKey&&!domEvent.shiftKey;
-   send(plainBackspace&&preferences.backspaceMode==='bs'?'\x08':plainBackspace&&preferences.backspaceMode==='del'?'\x7f':key);
+   send(plainBackspace&&preferences.backspaceMode==='bs'?'\x08':plainBackspace&&preferences.backspaceMode==='del'?'\x7f':key,plainBackspace);
   }
  });
  term.element.addEventListener('keyup',event=>{if(event.target===textarea)keyText='';},options);

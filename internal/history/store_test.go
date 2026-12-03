@@ -152,7 +152,16 @@ func TestSlowSubscriberAndQueueAreBounded(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer s.Close()
+	t.Cleanup(func() {
+		s.Close()
+		// Close bounds its wait on slow disks. Let the writer release the
+		// temporary archive before testing removes it.
+		select {
+		case <-s.done:
+		case <-time.After(10 * time.Second):
+			t.Error("history writer did not finish")
+		}
+	})
 	sub, _, _, _ := s.Subscribe()
 	for i := 0; i < 300; i++ {
 		s.Emit(core.Event{Kind: "output", Session: "s1", Data: make([]byte, 65536)})

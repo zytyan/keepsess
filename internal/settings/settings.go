@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -63,6 +64,20 @@ func Load() (Config, error) {
 	}
 	return LoadHome(home)
 }
+func readConfigFile(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	const limit = 64 << 10
+	b, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if len(b) > limit {
+		return nil, fmt.Errorf("%s exceeds 64 KiB", path)
+	}
+	return b, err
+}
+
 func LoadHome(home string) (Config, error) {
 	var c Config
 	c.Home = home
@@ -71,7 +86,7 @@ func LoadHome(home string) (Config, error) {
 	c.Web.Listen = "127.0.0.1:8765"
 	c.Web.BasePath = "/"
 	p := filepath.Join(home, ".keepsess.toml")
-	b, err := os.ReadFile(p)
+	b, err := readConfigFile(p)
 	if os.IsNotExist(err) {
 		// Publish a complete template without replacing a file created by another
 		// simultaneous Agent (or by the user). O_EXCL on the destination alone
@@ -93,13 +108,10 @@ func LoadHome(home string) (Config, error) {
 		if e = os.Link(tmp, p); e != nil && !os.IsExist(e) {
 			return c, fmt.Errorf("create %s: %w", p, e)
 		}
-		b, err = os.ReadFile(p)
+		b, err = readConfigFile(p)
 	}
 	if err != nil {
 		return c, err
-	}
-	if len(b) > 64<<10 {
-		return c, fmt.Errorf("%s exceeds 64 KiB", p)
 	}
 	if err = toml.NewDecoder(bytes.NewReader(b)).DisallowUnknownFields().Decode(&c); err != nil {
 		return c, fmt.Errorf("%s: %w", p, err)

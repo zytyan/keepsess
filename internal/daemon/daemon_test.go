@@ -268,6 +268,16 @@ func TestSharedDaemonMultipleAgentsRestartRoutingAndArchive(t *testing.T) {
 	if m := read("receipt"); !strings.Contains(m["error"].(string), "read-only") {
 		t.Fatal(m)
 	}
+	// Creation is an explicit action on the locked observer page. Exercise the
+	// real daemon wire and verify below that neither Agent exposes this PTY to MCP.
+	if err := ws.WriteJSON(map[string]any{"type": "web_session_open", "id": "human-shell", "session": "s1"}); err != nil {
+		t.Fatal(err)
+	}
+	shellReply := read("receipt")
+	shell, ok := shellReply["result"].(map[string]any)
+	if !ok || shellReply["error"] != nil || shell["session"] != "sh1" || shell["handle"] != nil || shell["input_state"] != "sent" {
+		t.Fatal(shellReply)
+	}
 	_ = ws.WriteJSON(map[string]any{"type": "unlock", "enabled": true})
 	read("lock")
 	_ = ws.WriteJSON(map[string]any{"type": "exec", "id": "only-first", "session": "s1", "command": "both"})
@@ -334,10 +344,17 @@ func TestSharedDaemonMultipleAgentsRestartRoutingAndArchive(t *testing.T) {
 		fetch(t, r.Info.URL, "api/catalog?instance="+id1, &catalog)
 		return !catalog.Indexing && len(catalog.Records) > 0
 	})
+	archivedShell := false
 	for _, rec := range catalog.Records {
+		if rec.Event.Session == "sh1" && rec.Event.Handle == "" && rec.Event.Origin == "human" {
+			archivedShell = true
+		}
 		if !rec.Event.Disposed || rec.Event.Status.Connected {
 			t.Fatal("offline archive writable/live", rec)
 		}
+	}
+	if !archivedShell {
+		t.Fatal("human session missing from Web archive")
 	}
 	b.close(t)
 	eventually(t, func() bool {

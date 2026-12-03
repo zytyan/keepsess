@@ -147,6 +147,7 @@ type Session struct {
 	name                                    string
 	startedAt                               time.Time
 	finishedAt                              time.Time
+	webShell                                bool // Web-only SSH PTY, immutable after allocation.
 	id, protocol, mode                      string
 	mu                                      sync.Mutex
 	readMu, configMu, execMu                sync.Mutex
@@ -187,6 +188,7 @@ type Manager struct {
 	sessions               map[string]*Session
 	nextID                 uint64
 	nextTask               uint64
+	nextShell              uint64
 	opening                int
 	generation             uint64
 	pending                map[string]context.CancelFunc
@@ -264,12 +266,6 @@ func (m *Manager) Connect(ctx context.Context, o Options) (Result, error) {
 		}
 		if j.Host == "" || j.Port < 1 || j.Port > 65535 || j.Username == "" || (j.Password == "" && j.Keyfile == "") {
 			return Result{}, fmt.Errorf("SSH jump %d requires host, port 1..65535 (default 22), username and password or keyfile", i+1)
-		}
-	}
-	if o.Mode == "" {
-		o.Mode = "exec"
-		if o.Protocol == "telnet" {
-			o.Mode = "stream"
 		}
 	}
 	if (o.Mode != "stream" && o.Mode != "exec") || (o.Protocol == "telnet" && o.Mode != "stream") {
@@ -409,7 +405,7 @@ func (s *Session) disconnectWith(code, why string) {
 }
 func (s *Session) status() Result { s.mu.Lock(); defer s.mu.Unlock(); return s.statusLocked() }
 func (s *Session) statusLocked() Result {
-	r := Result{Name: s.name, Session: s.id, Handle: s.handle, State: s.state, ExitSignal: s.exitSignal, Signal: s.lastSignal, Connected: s.connected && !s.disposed, Running: s.runningLocked(), ExitCode: s.exit, Warning: s.warning, Error: s.failure, DisconnectReason: s.disconnectReason}
+	r := Result{Name: s.name, Session: s.id, Handle: s.handle, State: s.state, ExitSignal: s.exitSignal, Signal: s.lastSignal, Connected: s.connected && !s.disposed, Running: s.runningLocked(false), ExitCode: s.exit, Warning: s.warning, Error: s.failure, DisconnectReason: s.disconnectReason}
 	if !s.startedAt.IsZero() {
 		started := s.startedAt
 		r.StartedAt = &started
@@ -448,7 +444,7 @@ func (s *Session) touch(delta int) {
 func (s *Session) expire(now time.Time) bool {
 	s.mu.Lock()
 	s.pruneTasksLocked(now)
-	unused := s.active == 0 && !s.runningLocked() && s.config.SessionIdleTimeoutMS > 0 && now.Sub(s.lastUse) >= s.config.Duration(s.config.SessionIdleTimeoutMS)
+	unused := s.active == 0 && !s.runningLocked(true) && s.config.SessionIdleTimeoutMS > 0 && now.Sub(s.lastUse) >= s.config.Duration(s.config.SessionIdleTimeoutMS)
 	if unused {
 		s.disposed = true
 		s.retiredReason = "session_idle_expired"
@@ -617,6 +613,14 @@ func (m *Manager) Configure(id string, p ConfigPatch) (ConfigResult, error) {
 		return ConfigResult{}, errors.New("session disposed")
 	}
 	s.config = cfg
+	for _, t := range s.tasks {
+		if t.out.webShell && cfg.ReadOnly != old.ReadOnly {
+			t.out.mu.Lock()
+			t.out.config.ReadOnly = cfg.ReadOnly
+			t.out.recordLocked("session", nil, "", "", nil)
+			t.out.mu.Unlock()
+		}
+	}
 	s.recordLocked("session", nil, "", "", nil)
 	if s.keepaliveWake != nil {
 		select {
@@ -908,7 +912,7 @@ func (m *Manager) Reconnect(parent context.Context, id string) (Result, error) {
 		m.mu.Unlock()
 		return Result{}, errors.New("session disposed; use connect")
 	}
-	if old.active != 0 || old.runningLocked() || old.reconnecting {
+	if old.active != 0 || old.runningLocked(true) || old.reconnecting {
 		old.mu.Unlock()
 		m.mu.Unlock()
 		return Result{}, errors.New("busy: session operation or exec in progress; reconnect refused")

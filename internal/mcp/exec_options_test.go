@@ -22,7 +22,7 @@ func TestExecTopLevelWaitOptions(t *testing.T) {
 	}
 	addr, _ := testutil.SSH(t)
 	args := connectArgs(addr)
-	args["protocol"], args["username"], args["password"] = "ssh", "test", "test"
+	args["protocol"], args["username"], args["password"], args["mode"] = "ssh", "test", "test", "exec"
 	args["exec_timeout_ms"] = 120000
 	args["read_timeout_ms"] = 30000
 	args["encode_errors"] = "error"

@@ -8,6 +8,22 @@ module.exports=async page=>{
  if(!wasUnlocked){await page.locator('#mode').click();await page.waitForFunction(()=>unlocked);}
  const press=async key=>{const before=await all();await page.keyboard.press(key);await idle();return (await all()).slice(before.length);};
  await choose('default');
+ if(await page.evaluate(()=>sessions.get(selected).protocol==='telnet')){
+  await page.evaluate(()=>new Promise(done=>terminal.write('\rPORT> ',done)));
+  const before=await all();await press('Backspace');
+  await page.locator('#backspace-hint').waitFor({state:'visible'});
+  assert.equal((await all()).slice(before.length),'\x7f','unanswered DEL is sent once');
+  await page.locator('#choose-backspace').click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'backspace-mode');
+  assert.equal(await page.locator('#backspace-mode').inputValue(),'default');
+  await page.locator('#appearance-close').click();await page.locator('#terminal .xterm-helper-textarea').focus();
+  await press('Backspace');await page.waitForFunction(()=>backspaceObservation?.id&&!operationPending);
+  // Deliver a late remote BS through the same output renderer as a live event.
+  await page.locator('#backspace-hint').waitFor({state:'visible'});
+  await page.evaluate(()=>apply({kind:'output',session:selected,seq:cursor,epoch:sessions.get(selected).epoch,status:{connected:true},encoding:'utf-8',data:btoa('\x08')},generation));
+  await page.locator('#backspace-hint').waitFor({state:'hidden'});
+  assert.equal((await all()).slice(before.length),'\x7f\x7f','changing the prompt never resends a key');
+ }
  const keys=['Backspace','Shift+Backspace','Control+Backspace','Alt+Backspace','Meta+Backspace','Delete'];
  const defaults=[];for(const key of keys)defaults.push(await press(key));
  for(const mode of ['bs','del']){

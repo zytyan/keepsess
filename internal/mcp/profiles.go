@@ -33,8 +33,11 @@ func (s *Server) profileOptions(o core.Options, keys map[string]json.RawMessage)
 	if !ok {
 		return o, fmt.Errorf("unknown connection profile %q; available_profiles=%v; define [profiles.NAME] in ~/.keepsess.toml and restart this Agent to load it; no connection attempted", o.Profile, s.profileNames())
 	}
+	if o.Mode != p.Mode {
+		return o, fmt.Errorf("profile %q requires mode=%q; supply the matching mode; no connection attempted", o.Profile, p.Mode)
+	}
 	// Never silently change a recipe's destination, route, protocol or host trust.
-	for _, key := range []string{"protocol", "host", "port", "mode", "username", "ssh_jumps", "known_hosts", "host_key", "insecure"} {
+	for _, key := range []string{"protocol", "host", "port", "username", "ssh_jumps", "known_hosts", "host_key", "insecure"} {
 		if keys[key] != nil {
 			return o, fmt.Errorf("profile cannot be combined with %s; use the named recipe or provide a complete direct connection; nothing sent", key)
 		}

@@ -60,13 +60,13 @@ type Task struct {
 	stdin    io.WriteCloser // Published under out.mu before state=running; inputMu serializes writes.
 }
 
-func (s *Session) runningLocked() bool {
+func (s *Session) runningLocked(includeWebShells bool) bool {
 	if s.running {
 		return true
 	}
 	for _, t := range s.tasks {
 		t.out.mu.Lock()
-		live := !t.out.completed && t.out.connected && !t.out.disposed
+		live := (includeWebShells || !t.out.webShell) && !t.out.completed && t.out.connected && !t.out.disposed
 		t.out.mu.Unlock()
 		if live {
 			return true
@@ -112,7 +112,7 @@ func evictTaskLocked(s *Session, t *Task) {
 	t.out.mu.Unlock()
 }
 
-func (m *Manager) allocateTask(s *Session, c Config, interactive, pty bool, name string) (*Task, error) {
+func (m *Manager) allocateTask(s *Session, c Config, interactive, pty bool, name, webKind string) (*Task, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.sessions[s.id] != s {
@@ -182,13 +182,23 @@ func (m *Manager) allocateTask(s *Session, c Config, interactive, pty bool, name
 	if s.disposed || !s.connected || s.reconnecting {
 		return nil, errors.New("connection unavailable; nothing sent")
 	}
-	m.nextTask++
+	var handle string
+	if webKind == "web_session_open" {
+		m.nextShell++
+		handle = fmt.Sprintf("sh%d", m.nextShell)
+	} else {
+		m.nextTask++
+		handle = fmt.Sprintf("task%d", m.nextTask)
+	}
 	now := time.Now()
-	t := &Task{session: s, sequence: m.nextTask, out: &Session{
-		events: s.events, epoch: s.epoch, id: s.id, name: name, handle: fmt.Sprintf("task%d", m.nextTask), protocol: "ssh", mode: "exec", state: "starting",
+	t := &Task{session: s, sequence: m.nextTask + m.nextShell, out: &Session{
+		events: s.events, epoch: s.epoch, id: s.id, name: name, handle: handle, webShell: webKind == "web_session_open", protocol: "ssh", mode: "exec", state: "starting",
 		config: c, interactive: interactive, pty: pty, connected: true, running: true, active: 1, last: now, lastUse: now,
 		notify: make(chan struct{}, 1), done: make(chan struct{}),
 	}}
+	if webKind != "" {
+		t.out.origin = "human"
+	}
 	if s.tasks == nil {
 		s.tasks = make(map[string]*Task)
 	}
@@ -273,7 +283,8 @@ func (m *Manager) startTask(ctx context.Context, s *Session, r Request, c Config
 			return v, nil
 		}
 	}
-	t, err := m.allocateTask(s, c, r.Interactive, r.PTY, r.Name)
+	webKind, _ := ctx.Value(webTerminalKey{}).(string)
+	t, err := m.allocateTask(s, c, r.Interactive, r.PTY, r.Name, webKind)
 	if err != nil {
 		v.Error = err.Error()
 		return v, nil
@@ -288,13 +299,11 @@ func (m *Manager) startTask(ctx context.Context, s *Session, r Request, c Config
 			displayCwd = "默认目录（未探测）"
 		}
 	}
-	if ctx.Value(webTerminalKey{}) == true {
-		t.out.mu.Lock()
-		t.out.origin = "human"
-		t.out.mu.Unlock()
-	}
 	t.out.record("command", nil, r.Command, displayCwd, nil)
 	v = t.start(ctx, string(b), c)
+	if t.out.webShell {
+		t.out.record("session", nil, "", "", nil)
+	}
 	t.out.record("receipt", nil, "", "", &v)
 	s.writeMu.RUnlock()
 	locked = false
@@ -593,17 +602,22 @@ func (t *Task) sendSignal(ctx context.Context, name string) *SignalResult {
 
 // acquireTask pins both task and connection, preventing eviction and reconnect
 // for the entire operation. Close remains immediate and invalidates both.
-func (m *Manager) acquireTask(handle string) (*Task, error) {
+func (m *Manager) acquireTask(handle string) (*Task, error) { return m.lookupTask(handle, false) }
+
+func (m *Manager) lookupTask(handle string, webShell bool) (*Task, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, s := range m.sessions {
 		s.mu.Lock()
 		s.pruneTasksLocked(time.Now())
 		t := s.tasks[handle]
-		if t == nil {
+		if t != nil && t.out.webShell != webShell {
+			t = nil
+		}
+		if !webShell && t == nil && handle != "" {
 			for _, candidate := range s.tasks {
 				candidate.out.mu.Lock()
-				match := candidate.out.name == handle
+				match := !candidate.out.webShell && candidate.out.name == handle
 				candidate.out.mu.Unlock()
 				if match {
 					t = candidate
@@ -643,7 +657,9 @@ func (m *Manager) TaskList(session string) ([]Result, error) {
 		if !s.disposed && !s.reconnecting {
 			s.lastUse = time.Now()
 			for _, t := range s.tasks {
-				out = append(out, t.out.status())
+				if !t.out.webShell {
+					out = append(out, t.out.status())
+				}
 			}
 		}
 		s.mu.Unlock()

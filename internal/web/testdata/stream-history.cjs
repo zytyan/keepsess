@@ -70,7 +70,7 @@ const assert=require('node:assert/strict');
    assert((await text()).includes(protocol+'-DELTA-only-once'));await page.unrouteAll({behavior:'wait'});await select(id);
   }
   assert.equal(requests.filter(r=>r.after===0).length,2,'only first visits may replay from zero');
-  assert.deepEqual(await page.evaluate(()=>sent.filter(m=>['input','exec','web_shell'].includes(m.type))),[]);
+  assert.deepEqual(await page.evaluate(()=>sent.filter(m=>['input','exec','web_session_open','web_session_input'].includes(m.type))),[]);
   // Human input after restoring each retained terminal still targets exactly
   // that session, with no input replayed by any of the switches above.
   for(const [protocol,id]of [['ssh','s1'],['telnet','s2']]){

@@ -28,9 +28,9 @@ Clients may prepend `keepsess_`; use the exact discovered tool name. Refresh
   never treat empty output as proof of execution/authentication success or failure.
 - Unknown references: inspect `list`/`task_list` and `instance_id`. Closure, expiry,
   a wrong reference and instance change are all possible; do not assume restart.
-- `connect(profile="server")` explicitly creates a new connection from
+- `connect(profile="server", mode="exec")` explicitly creates a new connection from
   `~/.keepsess.toml [profiles.server]`; `list.available_profiles` shows names only.
-  Profiles require protocol/host/port and explicit mode; they do not restore live
+  The mode on each call must match the configured profile. Profiles require protocol/host/port and explicit mode; they do not restore live
   state or replay input. No automatic `last`. See `help(topic="profiles")`.
 
 Routine calls use the short initialize instructions and full tool schemas.
@@ -70,7 +70,7 @@ sessions and offers older instance archives. Archives do not restore connections
 Browser input is read-only until explicitly unlocked and returns to read-only on
 refresh/reconnection/switch. SSH stream and Telnet can be unlocked directly on the
 main page or in a terminal tab; both operate the existing shared session. SSH exec
-keeps its main page read-only and uses a separate terminal tab for input. Unlocking
+keeps its main page read-only and opens each human login shell as a separate shN session in the same page. These sessions and their output are hidden from MCP. Unlocking
 never overrides session `read_only`. Within one page, stream/Telnet and exec history
 share a bounded memory cache
 (32 entries, estimated 512MiB). Stream/Telnet switches retain the terminal, UTF-8/ANSI
@@ -82,12 +82,10 @@ Terminal scrollback defaults to 5000 lines, adjustable and saved in that browser
 this does not limit persistent disk history or change MCP output cursors. SSH exec opens a continuous session view by default, showing commands, output and
 completion in event order. It has no 20-task pagination or per-task row quota; all
 commands share the session scrollback budget. New tasks do not switch this view.
-Task details are collapsed by default; open one task for independent ANSI/PTY state
-and interactive input, or return to the continuous session view. Output follows
-only while at the bottom; scrolling up preserves position. In an individual task
-view, automatic switching follows new tasks only from the latest task at its tail,
-with no pending input/receipts. Switching restores read-only. Locked views never
-send terminal input. WebGL rendering is preferred, with DOM fallback on failure;
+Command history is collapsed by default. Select a command to locate it in the
+continuous view. Output follows while at the bottom, and scrolling up preserves position.
+Each human shN has its own terminal history and starts read-only.
+WebGL rendering is preferred, with DOM fallback on failure;
 Ctrl+F searches currently loaded scrollback, not the full disk archive. Desktop
 Chromium-based browsers are supported. Dark/light/system theme is browser-local.
 
@@ -177,9 +175,9 @@ Each process has a short random Bitcoin Base58 instance_id (legacy archive IDs r
 
 All tool input parameters are top-level, including timeouts, encoding, line_end, output limits and read_only. Never wrap settings in config. Connect/configure set session defaults; operation-level settings only affect that call. Connection-only/read_only settings remain restricted to connect/configure. Legacy nested config is accepted only for compatibility; top-level values take precedence.
 
-`connect` declares protocol, host and port in inputSchema.required. For SSH, conditional
+`connect` requires mode on every call. Direct connections also require protocol, host and port. For SSH, conditional
 required also requires username and at least one of password/keyfile (both are allowed),
-and optionally known_hosts or pinned host_key; mode defaults to exec. Choose mode="stream" for network
+and optionally known_hosts or pinned host_key; human Web shells default to stream. Specify mode="exec" for independent SSH commands. Use mode="stream" for network
 consoles AND interactive shells, including interactive Bash. Telnet only supports stream and is plaintext.
 Use stream send/read for persistent terminal shells, console logins and all Telnet. Explicit
 interactive exec tasks are supported on SSH mode=exec with their own handle. Selecting
@@ -193,19 +191,19 @@ insecure=true explicitly skips verification even with verification fields. Prior
 host_key, known_hosts, default skip. insecure=false alone does not enable verification.
 
 ```json
-{"read_idle_timeout_ms":500,"read_total_timeout_ms":30000,"protocol":"telnet","host":"switch.example","port":23}
+{"read_idle_timeout_ms":500,"read_total_timeout_ms":30000,"protocol":"telnet","mode":"stream","host":"switch.example","port":23}
 ```
 
 For SSH or Telnet targets, optional top-level ssh_jumps is an ordered array of up to 8 SSH hops, nearest first. Each hop takes host, username, password and/or keyfile; port defaults 22. key_passphrase, host_key, known_hosts and insecure work independently with the same verification precedence as the target. No inherited credentials or host-key policies. Order example: local -> ssh_jumps[0] -> ssh_jumps[1] -> target. Errors identify 1-based hop_index (target is hop-count+1), host/port, from_host (logical configured previous host, first is local), stage and target. direct-tcpip supports SSH exec/stream and Telnet stream; existing forwarded listener addresses can also be connected directly. The separate tunnel_* tools manage listeners on an established SSH session. Requires direct-tcpip forwarding on every jump; no remote shell ssh commands. protocol selects the final target: SSH supports exec/stream; Telnet requires stream and uses the internal Telnet codec. The old jumps parameter is rejected. One connect_timeout_ms covers the entire chain, including forwarding/authentication. Failure/cancellation closes the chain, without retries. Explicit reconnect privately reuses all hops/current configuration; close releases them. Only SSH targets expose final target peer identity; Telnet targets never report a hop as their peer; audit recursively redacts hop passwords/passphrases. SSH keepalive traverses the chain to the SSH target or, for Telnet, the final SSH jump; this does not prove Telnet login/application readiness; TCP settings/backpressure apply to the first TCP socket.
 
 Example connect:
 ```json
-{"protocol":"ssh","host":"target.internal","port":22,"username":"target-user","keyfile":"/path/to/target_key","ssh_jumps":[{"host":"jump1.example","username":"jump-user","keyfile":"/path/to/jump1_key"},{"host":"jump2.internal","username":"jump-user","keyfile":"/path/to/jump2_key"}],"connect_timeout_ms":30000}
+{"protocol":"ssh","mode":"exec","host":"target.internal","port":22,"username":"target-user","keyfile":"/path/to/target_key","ssh_jumps":[{"host":"jump1.example","username":"jump-user","keyfile":"/path/to/jump1_key"},{"host":"jump2.internal","username":"jump-user","keyfile":"/path/to/jump2_key"}],"connect_timeout_ms":30000}
 ```
 
 For a Telnet target, no target SSH username/password is required. Observe prompts and explicitly send Telnet login input through stream tools; never auto-replay credentials. The final jump-to-Telnet leg is plaintext. Example:
 ```json
-{"protocol":"telnet","host":"switch.internal","port":23,"ssh_jumps":[{"host":"bastion.example","username":"jump-user","keyfile":"/path/to/jump_key"}],"connect_timeout_ms":30000}
+{"protocol":"telnet","mode":"stream","host":"switch.internal","port":23,"ssh_jumps":[{"host":"bastion.example","username":"jump-user","keyfile":"/path/to/jump_key"}],"connect_timeout_ms":30000}
 ```
 
 `configure(session, ...settings)` atomically updates only supplied fields. `get_config`

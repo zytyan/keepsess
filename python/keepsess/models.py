@@ -192,8 +192,6 @@ class ConfigResult(Result):
     config: Config | None = None
     fields: dict[str, ConfigField] = field(default_factory=dict)
     capabilities: Record | None = None
-    tool_profile: str | None = None
-    tool_count: int | None = None
 
 
 @dataclass

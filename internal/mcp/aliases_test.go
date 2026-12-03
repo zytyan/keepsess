@@ -11,25 +11,31 @@ import (
 func TestExplicitAliasVocabularyAndConflicts(t *testing.T) {
 	for tool, def := range definitions {
 		props := def["inputSchema"].(map[string]any)["properties"].(map[string]any)
-		for alias, canonical := range AcceptedParameterAliases(tool) {
-			value := json.RawMessage(`"sample"`)
-			if strings.HasSuffix(canonical, "_ms") {
-				value = json.RawMessage(`10`)
+		for _, group := range parameterAliases(tool) {
+			canonical := group.canonical
+			if props[canonical] == nil {
+				continue
 			}
-			keys := map[string]json.RawMessage{alias: value}
-			if err := normalizeAliases(tool, props, keys, false); err != nil || string(keys[canonical]) != string(value) || keys[alias] != nil {
-				t.Fatalf("%s.%s -> %s: %v %v", tool, alias, canonical, keys, err)
-			}
-			keys = map[string]json.RawMessage{alias: value, canonical: value}
-			if strings.HasSuffix(canonical, "_ms") {
-				keys[alias] = json.RawMessage(`"2*5"`)
-			}
-			if err := normalizeAliases(tool, props, keys, false); err != nil {
-				t.Fatal(tool, alias, err)
-			}
-			keys = map[string]json.RawMessage{alias: json.RawMessage(`"different"`), canonical: value}
-			if err := normalizeAliases(tool, props, keys, false); err == nil {
-				t.Fatal("conflict accepted", tool, alias)
+			for _, alias := range group.aliases {
+				value := json.RawMessage(`"sample"`)
+				if strings.HasSuffix(canonical, "_ms") {
+					value = json.RawMessage(`10`)
+				}
+				keys := map[string]json.RawMessage{alias: value}
+				if err := normalizeAliases(tool, props, keys, false); err != nil || string(keys[canonical]) != string(value) || keys[alias] != nil {
+					t.Fatalf("%s.%s -> %s: %v %v", tool, alias, canonical, keys, err)
+				}
+				keys = map[string]json.RawMessage{alias: value, canonical: value}
+				if strings.HasSuffix(canonical, "_ms") {
+					keys[alias] = json.RawMessage(`"2*5"`)
+				}
+				if err := normalizeAliases(tool, props, keys, false); err != nil {
+					t.Fatal(tool, alias, err)
+				}
+				keys = map[string]json.RawMessage{alias: json.RawMessage(`"different"`), canonical: value}
+				if err := normalizeAliases(tool, props, keys, false); err == nil {
+					t.Fatal("conflict accepted", tool, alias)
+				}
 			}
 		}
 	}

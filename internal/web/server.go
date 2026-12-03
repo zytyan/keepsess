@@ -186,7 +186,7 @@ func (s *Server) Close() {
 }
 func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		jsonWrite := r.Method == "POST" && (r.URL.Path == s.info.BasePath+"api/appearance" || r.URL.Path == s.info.BasePath+"api/instance-name" || r.URL.Path == s.info.BasePath+"api/connection-secrets" || r.URL.Path == s.info.BasePath+"api/connection-credentials")
+		jsonWrite := r.Method == "POST" && (r.URL.Path == s.info.BasePath+"api/instance-name" || r.URL.Path == s.info.BasePath+"api/connection-secrets" || r.URL.Path == s.info.BasePath+"api/connection-credentials")
 		if r.Method != "GET" && !jsonWrite {
 			http.Error(w, "GET required", 405)
 			return
@@ -456,7 +456,7 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 				}
 				continue
 			}
-			if !unlocked.Load() {
+			if !unlocked.Load() && req.Type != "web_session_open" {
 				select {
 				case replies <- map[string]any{"type": "receipt", "id": req.ID, "error": "Web terminal is read-only; unlock first", "input_state": "not_sent"}:
 				case <-socketCtx.Done():
@@ -640,11 +640,12 @@ func operateManager(parent context.Context, manager Manager, req request) (core.
 			return core.Result{}, errors.New("task not retained in this session; nothing sent")
 		}
 	}
-	if req.Type == "web_shell" || req.Type == "web_resize" || req.Type == "web_end" {
-		if req.Command != "" || req.Data != "" || req.Cwd != "" || req.Interactive || req.PTY {
+	webSession := strings.HasPrefix(req.Type, "web_session_")
+	if webSession || req.Type == "web_shell" || req.Type == "web_resize" || req.Type == "web_end" {
+		if req.Command != "" || (req.Type != "web_session_input" && req.Data != "") || req.Cwd != "" || req.Interactive || req.PTY {
 			return core.Result{InputState: "not_sent"}, errors.New("unexpected terminal options")
 		}
-		if (req.Type == "web_shell" && req.Handle != "") || (req.Type != "web_shell" && req.Handle == "") {
+		if (req.Type == "web_shell" || webSession) != (req.Handle == "") {
 			return core.Result{InputState: "not_sent"}, errors.New("invalid terminal target")
 		}
 		m, ok := manager.(interface {
@@ -655,7 +656,7 @@ func operateManager(parent context.Context, manager Manager, req request) (core.
 		}
 		ctx, cancel := context.WithTimeout(parent, core.CallLimit)
 		defer cancel()
-		return m.WebOperate(ctx, req.Type, core.Request{Session: req.Session, Handle: req.Handle, Columns: req.Columns, Rows: req.Rows})
+		return m.WebOperate(ctx, req.Type, core.Request{Session: req.Session, Handle: req.Handle, Columns: req.Columns, Rows: req.Rows, Data: req.Data})
 	}
 	no := false
 	r := core.Request{Session: req.Session, Handle: req.Handle, Data: req.Data, Command: req.Command, Cwd: req.Cwd, Interactive: req.Interactive, PTY: req.PTY, CollectOutput: &no}

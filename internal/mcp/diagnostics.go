@@ -104,7 +104,7 @@ func unknownTool(name string) error {
 	return fmt.Errorf("unknown tool %q; refresh tools/list for current names (connect, exec, sendline_text, task_signal, ...). No operation was performed", name)
 }
 
-func explainResult(v core.Result, tool string, keys map[string]json.RawMessage) core.Result {
+func explainResult(v core.Result, tool string, patch core.ConfigPatch) core.Result {
 	target := map[string]any{}
 	if v.Handle != "" {
 		target["handle"] = v.Handle
@@ -140,13 +140,8 @@ func explainResult(v core.Result, tool string, keys map[string]json.RawMessage) 
 			v.NextAction = "read_history"
 			v.NextArguments["offset"] = v.End
 		}
-		var legacy map[string]json.RawMessage
-		_ = json.Unmarshal(keys["config"], &legacy)
 		for _, key := range []string{"strip_ansi", "include_pattern", "exclude_pattern", "encoding", "output_decode_error_action", "max_output_bytes"} {
-			raw := keys[key]
-			if raw == nil {
-				raw = legacy[key]
-			}
+			raw := patch[key]
 			if raw != nil {
 				var value any
 				if json.Unmarshal(raw, &value) == nil {

@@ -20,7 +20,7 @@ func TestFirstSuccessfulConnectNamesInstanceThroughConfigure(t *testing.T) {
 		return structured(t, c.receive(t, id, 3*time.Second))
 	}
 	// Failed validation must not consume the first-success naming prompt.
-	call("connect", map[string]any{"protocol": "ssh", "host": "127.0.0.1", "port": 0})
+	call("connect", map[string]any{"protocol": "ssh", "mode": "exec", "host": "127.0.0.1", "port": 0})
 	addr, _ := testutil.SSH(t)
 	first := call("connect", connectArgs(addr))
 	if first["next_action"] != "configure" || !strings.Contains(first["comment"].(string), "instance_name") {

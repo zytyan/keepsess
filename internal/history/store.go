@@ -61,6 +61,9 @@ type queued struct {
 }
 type Store struct {
 	connectionEditMu  sync.Mutex
+	indexGate         chan struct{}
+	connectionIndex   connectionIndex
+	indexScans        map[string]*indexedFolder // guarded by indexGate, includes partially scanned folders
 	readCursorMu      sync.Mutex
 	readCursors       map[readCursorKey]readCursor
 	readCursorKeys    []readCursorKey
@@ -113,7 +116,7 @@ func Open(root, instance string, maxBytes int64) (*Store, error) {
 			owner.Close()
 		}
 	}()
-	s := &Store{root: root, instance: instance, owner: owner, maxBytes: maxBytes, queue: make(chan queued, 256), done: make(chan struct{}), state: State{Recording: true}, pending: make(map[uint64]core.Event), subscribers: make(map[*Subscription]bool)}
+	s := &Store{root: root, instance: instance, indexGate: make(chan struct{}, 1), owner: owner, maxBytes: maxBytes, queue: make(chan queued, 256), done: make(chan struct{}), state: State{Recording: true}, pending: make(map[uint64]core.Event), subscribers: make(map[*Subscription]bool)}
 	if err := writeJSON(filepath.Join(dir, "instance.json"), Instance{ID: instance, Started: time.Now().UTC(), HasSessions: new(bool)}); err != nil {
 		return nil, err
 	}

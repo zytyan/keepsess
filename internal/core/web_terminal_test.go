@@ -257,3 +257,78 @@ func TestREPLStdinEOFVersusInteractive(t *testing.T) {
 		t.Fatal("non-interactive stdin must retain EOF semantics", defaultExec)
 	}
 }
+
+func TestPrivateHumanSessions(t *testing.T) {
+	addr, _ := testutil.SSHWithExec(t, func(cmd string, ch ssh.Channel, _ <-chan *ssh.Request) {
+		if cmd == "exec bash -il" {
+			_, _ = io.Copy(ch, ch)
+		}
+		_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{0}))
+	})
+	m := manager(t)
+	events := &eventRecorder{}
+	m.SetEventSink(events)
+	id := connect(t, m, options(addr, "ssh", "exec"))
+	ctx := context.Background()
+	for _, sh := range []string{"sh1", "sh2"} {
+		v, err := m.WebOperate(ctx, "web_session_open", Request{Session: id})
+		if err != nil || v.Session != sh || v.Handle != "" || !v.Connected || !v.PTY {
+			t.Fatal(v, err)
+		}
+		if _, err := m.Get(sh); err == nil {
+			t.Fatal("MCP session resolved", sh)
+		}
+		for _, op := range []string{"task_status", "send_text", "read_available", "task_release"} {
+			if _, err := m.Operate(ctx, op, Request{Handle: sh}); err == nil {
+				t.Fatal("MCP resolved private shell", sh, op)
+			}
+		}
+		if _, err := m.RenameTask(sh, "visible"); err == nil {
+			t.Fatal("MCP renamed private shell")
+		}
+	}
+	if result := m.List(); len(result) != 1 || result[0].Session != id || result[0].Running {
+		t.Fatal(result)
+	}
+	if tasks, err := m.TaskList(""); err != nil || len(tasks) != 0 {
+		t.Fatal(tasks, err)
+	}
+	sent, err := m.WebOperate(ctx, "web_session_input", Request{Session: "sh2", Data: "private-input"})
+	if err != nil || sent.Session != "sh2" || sent.InputState != "sent" {
+		t.Fatal(sent, err)
+	}
+	if _, err := m.Configure(id, cfg(map[string]any{"read_only": true})); err != nil {
+		t.Fatal(err)
+	}
+	denied, err := m.WebOperate(ctx, "web_session_input", Request{Session: "sh1", Data: "denied"})
+	if err != nil || denied.InputState != "not_sent" {
+		t.Fatal(denied, err)
+	}
+	if _, err := m.Configure(id, cfg(map[string]any{"read_only": false})); err != nil {
+		t.Fatal(err)
+	}
+	ai := run(t, m, "exec", Request{Command: "true", CollectOutput: noCollect()})
+	if ai.Handle != "task1" || ai.Session != id {
+		t.Fatal(ai)
+	}
+	var sawInput bool
+	for _, e := range events.snapshot() {
+		if string(e.Data) == "private-input" {
+			if e.Session != "sh2" || e.Handle != "" || e.Origin != "human" || e.Mode != "stream" {
+				t.Fatal(e)
+			}
+			if e.Kind == "input" {
+				sawInput = true
+			}
+		}
+	}
+	if !sawInput {
+		t.Fatal("missing private input history")
+	}
+	if _, err := m.Close(id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.WebOperate(ctx, "web_session_input", Request{Session: "sh2", Data: "closed"}); err == nil {
+		t.Fatal("shell survived parent close")
+	}
+}

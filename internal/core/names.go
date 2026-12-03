@@ -121,6 +121,9 @@ func (m *Manager) RenameTask(ref, name string) (Result, error) {
 		s.mu.Lock()
 		s.pruneTasksLocked(time.Now())
 		for _, t := range s.tasks {
+			if t.out.webShell {
+				continue
+			}
 			t.out.mu.Lock()
 			matches := t.out.handle == ref || t.out.name == ref
 			duplicate := t.out.name == name && !matches

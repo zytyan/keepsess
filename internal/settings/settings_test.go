@@ -106,3 +106,20 @@ func TestConcurrentFirstConfigCreation(t *testing.T) {
 		t.Fatal("partial or overwritten template", err)
 	}
 }
+
+func TestConfigSizeBoundary(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, ".keepsess.toml")
+	for _, size := range []int{64 << 10, 64<<10 + 1} {
+		if err := os.WriteFile(path, []byte("#"+strings.Repeat("x", size-1)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := LoadHome(home)
+		if size == 64<<10 && err != nil {
+			t.Fatal(err)
+		}
+		if size > 64<<10 && (err == nil || !strings.Contains(err.Error(), "64 KiB")) {
+			t.Fatal("oversized configuration", err)
+		}
+	}
+}

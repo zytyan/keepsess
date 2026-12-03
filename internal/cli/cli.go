@@ -26,7 +26,7 @@ import (
 //go:embed skill.md
 var Skill string
 
-const Help = `keepsess — 面向 AI Agent 的持久 SSH / Telnet MCP 工具 (Go 1.22.1+)
+const Help = `keepsess — 面向 AI Agent 的持久 SSH / Telnet MCP 工具
 
 用法:
   keepsess help                         查看用途和子命令
@@ -41,7 +41,7 @@ const Help = `keepsess — 面向 AI Agent 的持久 SSH / Telnet MCP 工具 (Go
 全部 30 个工具统一可发现，提供完整参数说明，无需切换发现分组。
 完整接口：get_file/put_file、tunnel_open/list/close、help、connect/reconnect/rename/task_rename/configure/get_config/list、exec、四种 send/sendline、
 read_available/read_until/read_tail/read_history、task_list/status/wait/signal/release/close_stdin、close/close_all（工具名不含 sess_，客户端可添加 keepsess 前缀）。
-exec 用于 SSH mode=exec，默认 login=true 使用 Bash 登录 shell、stdin EOF；interactive=true 显式保留 stdin，pty=true 需 interactive。
+人类网页新开终端默认 stream；MCP connect 必须显式传 mode，使用 profile 时须与配方一致；exec 用于显式 SSH mode=exec，默认 login=true 使用 Bash 登录 shell、stdin EOF；interactive=true 显式保留 stdin，pty=true 需 interactive。
 exec 仅在恰好保留一个会话时可省略 session；多会话须明确指定，断开的会话也计数。
 mode=stream 调用 exec 直接报错，使用 sendline_text/escaped。
 持久终端 shell、console 登录和全部 Telnet 使用 mode=stream；交互 exec 按 task handle send/read。
@@ -50,7 +50,7 @@ help() 列内置目录；topic/parameter 定点查看，query 搜索短摘要（
 工具发现保留类型、默认值和关键约束，详细说明按需 help；无需每次调用前查询帮助。
 读取默认总时限 30000ms、静默时限 500ms；所有工具参数均在顶层，无需 config 嵌套。
 connect/configure 设置会话默认值；操作顶层配置仅覆盖本次调用。
-connect(profile="NAME") 显式从 ~/.keepsess.toml [profiles.NAME] 建新连接，不恢复或重放；list 返回可用名字。
+connect(profile="server", mode="exec") 显式从 ~/.keepsess.toml [profiles.NAME] 建新连接，不恢复或重放；list 返回可用名字。
 connect/exec 可传 name；rename/task_rename 修改别名，稳定 sN/taskN ID 保持有效；重复名字不发送。
 instance_id 仅用于实例诊断，不要求每次传入；未知句柄先 list 检查，禁止重放。
 exec 可传 cwd/env，在登录初始化后应用；login=false 且无 cwd/env 时原样提交 command。

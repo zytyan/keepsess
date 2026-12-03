@@ -115,7 +115,7 @@ func structured(t *testing.T, v map[string]any) map[string]any {
 func connectArgs(addr string) map[string]any {
 	host, port, _ := net.SplitHostPort(addr)
 	n, _ := strconv.Atoi(port)
-	return map[string]any{"protocol": "telnet", "host": host, "port": n}
+	return map[string]any{"protocol": "telnet", "mode": "stream", "host": host, "port": n}
 }
 func TestStdioConcurrencyCancellationAndDevice(t *testing.T) {
 	addr := testutil.TelnetSwitch(t)
@@ -366,7 +366,7 @@ func TestSendJSONToWire(t *testing.T) {
 func TestExecUsesIndependentWaitThroughMCP(t *testing.T) {
 	addr, key := testutil.SSH(t)
 	args := connectArgs(addr)
-	args["protocol"] = "ssh"
+	args["protocol"], args["mode"] = "ssh", "exec"
 	args["username"] = "test"
 	args["password"] = "test"
 	args["host_key"] = key
@@ -418,15 +418,25 @@ func TestExecRejectsInteractiveStreamsThroughMCP(t *testing.T) {
 			}
 			args := connectArgs(addr)
 			args["protocol"] = protocol
-			args["mode"] = "stream"
+
 			if protocol == "ssh" {
 				args["username"] = "test"
 				args["password"] = "test"
 				args["host_key"] = key
 			}
 			c := harness(t)
+			delete(args, "mode")
+			c.tool(t, "missing-mode", "connect", args)
+			rejected := structured(t, c.receive(t, "missing-mode", time.Second))
+			if msg, ok := rejected["error"].(string); !ok || !strings.Contains(msg, "mode") {
+				t.Fatal(rejected)
+			}
+			args["mode"] = "stream"
 			c.tool(t, "connect-stream", "connect", args)
 			id := structured(t, c.receive(t, "connect-stream", time.Second))["session"].(string)
+			if id != "s1" {
+				t.Fatal("rejected connection consumed a session", id)
+			}
 			c.tool(t, "invalid-exec", "exec", map[string]any{"session": id, "command": "must-not-execute"})
 			v := c.receive(t, "invalid-exec", time.Second)
 			if v["result"].(map[string]any)["isError"] != true || !strings.Contains(structured(t, v)["error"].(string), "SSH mode=exec") {
@@ -466,8 +476,7 @@ func TestToolNamesAndRemovedAliases(t *testing.T) {
 
 func TestReadOnlyConfigSchemas(t *testing.T) {
 	for _, override := range []bool{false, true} {
-		s := configSchema(override).(map[string]any)
-		p := s["properties"].(map[string]any)
+		p := configProperties(override)
 		v, exists := p["read_only"]
 		if exists == override {
 			t.Fatalf("read_only presence for override=%v: %v", override, exists)
@@ -543,7 +552,7 @@ func TestMCPHealthMetadataAndBudgets(t *testing.T) {
 	addr, key := testutil.SSH(t)
 	c := harness(t)
 	args := connectArgs(addr)
-	args["protocol"] = "ssh"
+	args["protocol"], args["mode"] = "ssh", "exec"
 	args["username"] = "test"
 	args["password"] = "test"
 	c.tool(t, "health-connect", "connect", args)
@@ -568,7 +577,7 @@ func TestMCPHealthMetadataAndBudgets(t *testing.T) {
 		t.Fatal(msg)
 	}
 	for _, key := range []string{"ssh_keepalive_ms", "ssh_keepalive_timeout_ms"} {
-		properties := configSchema(true).(map[string]any)["properties"].(map[string]any)
+		properties := configProperties(true)
 		if _, ok := properties[key]; ok {
 			t.Fatal("connection config in operation schema", key)
 		}
@@ -602,7 +611,7 @@ func TestMCPInteractiveTaskInput(t *testing.T) {
 	})
 	c := harness(t)
 	args := connectArgs(addr)
-	args["protocol"] = "ssh"
+	args["protocol"], args["mode"] = "ssh", "exec"
 	args["username"] = "test"
 	args["password"] = "test"
 	c.tool(t, "i-connect", "connect", args)

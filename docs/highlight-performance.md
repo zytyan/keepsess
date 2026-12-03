@@ -60,7 +60,6 @@ CSS Custom Highlight 的 [规范](https://drafts.csswg.org/css-highlight-api-1/)
 真实 Web 页面也提供可选采样入口（由本机 SSH 模拟器驱动，不访问实际设备）：
 
 ```powershell
-$env:GOTOOLCHAIN='go1.22.1'
 $env:CGO_ENABLED='0'
 $env:KEEPSESS_BROWSER_TEST='1'
 $env:KEEPSESS_BROWSER_CHANNEL='msedge'

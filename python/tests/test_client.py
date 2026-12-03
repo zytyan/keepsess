@@ -64,6 +64,14 @@ class ClientTests(unittest.TestCase):
             client.start()
         self.assertIsNotNone(client._transport.process.returncode)
 
+    def test_incompatible_tool_contract_is_reaped(self):
+        for contract in ('', '1', '3'):
+            with self.subTest(contract=contract):
+                client = self.client(env={'FAKE_API_CONTRACT': contract})
+                with self.assertRaisesRegex(ProtocolError, 'contract 2'):
+                    client.start()
+                self.assertIsNotNone(client._transport.process.returncode)
+
     def test_startup_timeout_is_reaped(self):
         client = self.client(env={'FAKE_INIT_DELAY': '1'}, startup_timeout=0.05)
         with self.assertRaises(CallTimeout):
@@ -158,8 +166,8 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
         await self.client.start()
 
     async def test_close_session_preserves_client_process(self):
-        receipt = await self.client.close(session='s1')
-        self.assertEqual(json.loads(receipt.output), {'session': 's1'})
+        receipt = await self.client.close(session_id='s1')
+        self.assertEqual(json.loads(receipt.output), {'session_id': 's1'})
         self.assertIsInstance(await self.client.exec(command='still alive'), ExecResult)
 
     async def asyncTearDown(self):

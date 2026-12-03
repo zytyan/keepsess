@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"sort"
 	"strings"
 	"sync"
@@ -85,7 +86,7 @@ func (s *Server) call(ctx context.Context, p json.RawMessage) (response any) {
 		args.Arguments = json.RawMessage(`{}`)
 	}
 	var keys map[string]json.RawMessage
-	var requestKeys map[string]json.RawMessage
+	var patch core.ConfigPatch
 	defer func() {
 		if out, ok := response.(map[string]any); ok {
 			if r, ok := out["structuredContent"].(core.Result); ok {
@@ -96,7 +97,7 @@ func (s *Server) call(ctx context.Context, p json.RawMessage) (response any) {
 					r.AvailableProfiles = s.profileNames()
 					r.Guidance = "This instance does not retain that reference; closure, expiry, an instance change or a wrong reference are possible. Inspect list. A named profile explicitly creates a new connection; never replay earlier input."
 				}
-				response = toolResult(explainResult(r, args.Name, requestKeys), nil)
+				response = toolResult(explainResult(r, args.Name, patch), nil)
 			} else if value, ok := out["structuredContent"].(map[string]any); ok && value["error"] != nil {
 				if s.Manager != nil {
 					value["instance_id"] = s.Manager.InstanceID()
@@ -120,9 +121,13 @@ func (s *Server) call(ctx context.Context, p json.RawMessage) (response any) {
 	if err := normalizeAliases(args.Name, props, keys, false); err != nil {
 		return toolResult(nil, err)
 	}
-	requestKeys = make(map[string]json.RawMessage, len(keys))
-	for k, v := range keys {
-		requestKeys[k] = v
+	if args.Name == "exec" {
+		if raw, present := keys["session"]; present {
+			var id string
+			if err := json.Unmarshal(raw, &id); err != nil || id == "" {
+				return toolResult(nil, errors.New("session must be a non-empty string when supplied; omit it to infer the sole retained session"))
+			}
+		}
 	}
 	argumentKeys := make([]string, 0, len(keys))
 	for k := range keys {
@@ -133,50 +138,34 @@ func (s *Server) call(ctx context.Context, p json.RawMessage) (response any) {
 		if _, ok := props[k]; !ok && !(k == "config" && props["encoding"] != nil) {
 			return toolResult(nil, argumentError(args.Name, k, false))
 		}
+		if string(keys[k]) == "null" {
+			return toolResult(nil, fmt.Errorf("%s cannot be null; omit optional fields", k))
+		}
 	}
 	for _, k := range def["inputSchema"].(map[string]any)["required"].([]string) {
-		if _, ok := keys[k]; !ok && !(args.Name == "connect" && keys["profile"] != nil) {
+		if _, ok := keys[k]; !ok {
 			return toolResult(nil, argumentError(args.Name, k, true))
 		}
 	}
-	for _, key := range []string{"name", "instance_name", "cwd", "login", "env"} {
-		if raw, present := keys[key]; present {
-			if string(raw) == "null" {
-				return toolResult(nil, fmt.Errorf("%s cannot be null", key))
-			}
-			if key == "env" {
-				var env map[string]json.RawMessage
-				if err := json.Unmarshal(raw, &env); err != nil || env == nil {
-					return toolResult(nil, errors.New("env must be an object of string values"))
-				}
-				for _, value := range env {
-					var text string
-					if string(value) == "null" {
-						return toolResult(nil, errors.New("env values must be strings, not null"))
-					}
-					if err := json.Unmarshal(value, &text); err != nil {
-						return toolResult(nil, errors.New("env values must be strings"))
-					}
-				}
+	if raw, ok := keys["env"]; ok {
+		var env map[string]*string
+		if err := json.Unmarshal(raw, &env); err != nil {
+			return toolResult(nil, errors.New("env must be an object of string values"))
+		}
+		for _, value := range env {
+			if value == nil {
+				return toolResult(nil, errors.New("env values must be strings, not null"))
 			}
 		}
 	}
-	if args.Name == "exec" {
-		if raw, present := keys["session"]; present {
-			var id string
-			if err := json.Unmarshal(raw, &id); err != nil || id == "" {
-				return toolResult(nil, errors.New("session must be a non-empty string when supplied; omit it to infer the sole retained session"))
-			}
-		}
-	}
-	if strings.HasPrefix(args.Name, "read_") {
+	if strings.HasPrefix(args.Name, "read_") || strings.HasPrefix(args.Name, "send") {
 		_, hasSession := keys["session"]
 		_, hasHandle := keys["handle"]
 		if hasSession == hasHandle {
 			if hasSession {
-				return toolResult(nil, errors.New("exec task reads require handle only: remove session; stream reads require session only: remove handle"))
+				return toolResult(nil, errors.New("exec tasks require handle only: remove session; streams require session only: remove handle"))
 			}
-			return toolResult(nil, errors.New("read target missing: provide handle for an exec task or session for a stream"))
+			return toolResult(nil, errors.New("target missing: provide handle for an exec task or session for a stream"))
 		}
 	}
 	if s.Audit != nil {
@@ -189,7 +178,7 @@ func (s *Server) call(ctx context.Context, p json.RawMessage) (response any) {
 	// Public tool arguments are flat. Preserve legacy nested config only at the
 	// binding boundary; explicit top-level values win, without mutating defaults.
 	if props["encoding"] != nil {
-		patch := core.ConfigPatch{}
+		patch = core.ConfigPatch{}
 		if raw, ok := keys["config"]; ok {
 			if err := json.Unmarshal(raw, &patch); err != nil || patch == nil {
 				return toolResult(nil, errors.New("legacy config must be an object; supply configuration parameters at the top level"))
@@ -198,7 +187,6 @@ func (s *Server) call(ctx context.Context, p json.RawMessage) (response any) {
 		if err := normalizeAliases(args.Name, props, patch, true); err != nil {
 			return toolResult(nil, err)
 		}
-		requestKeys["config"], _ = json.Marshal(patch)
 		for k := range core.ConfigDescriptions() {
 			if raw, ok := keys[k]; ok {
 				patch[k] = raw
@@ -278,9 +266,6 @@ func (s *Server) call(ctx context.Context, p json.RawMessage) (response any) {
 		if r.Session == "" {
 			return toolResult(nil, errors.New("provide instance_name without session, or session with session settings"))
 		}
-		if r.Config == nil {
-			return toolResult(nil, errors.New("config must be an object"))
-		}
 		if len(r.Config) == 0 {
 			v, e := s.Manager.GetConfig(r.Session)
 			return toolResult(v, e)
@@ -337,7 +322,7 @@ func str(desc string) any { return map[string]any{"type": "string", "description
 func integerSchema(desc string, min, max int64) any {
 	return map[string]any{"type": "integer", "minimum": min, "maximum": max, "description": desc}
 }
-func configSchema(override bool) any {
+func configProperties(override bool) map[string]any {
 	descriptions := core.ConfigDescriptions()
 	props := map[string]any{}
 	for k, desc := range descriptions {
@@ -352,7 +337,7 @@ func configSchema(override bool) any {
 			props[k] = str(desc)
 		}
 	}
-	return schema(props)
+	return props
 }
 
 var definitions = buildDefinitions()
@@ -388,7 +373,8 @@ func buildDefinitions() map[string]map[string]any {
 	p = session()
 	p["handle"] = str("Tunnel handle returned by open")
 	add("tunnel_close", "Close listener and all accepted connections, releasing the tunnel handle.", p, "session", "handle")
-	connect := map[string]any{"profile": str("Explicit named connection recipe from ~/.keepsess.toml [profiles.NAME]. Creates a NEW session, never restores live state or replays input. Loaded at Agent startup; list/initialize._meta show available_profiles (names only). Use profile plus optional name/configuration and target password/keyfile/key_passphrase; protocol/host/port/mode/username/ssh_jumps/host verification cannot override a profile. Profiles require explicit mode, never infer from history; no automatic last profile."), "protocol": map[string]any{"type": "string", "enum": []string{"ssh", "telnet"}, "description": "Required without profile; omit with profile. Final target protocol, independent of optional SSH jumps. SSH requires username and a nonempty password or keyfile (both permitted); Telnet uses explicit stream login input, never SSH credential fields."}, "host": str("Required without profile; omit with profile. Hostname or IP; IPv6 without brackets"), "port": integerSchema("Required without profile; omit with profile. Final target TCP port; normally SSH 22 or Telnet 23, no implicit target port.", 1, 65535), "username": str("SSH target username, required for direct SSH; inherited from profile and cannot override it. For Telnet, login text must be sent explicitly after observing the console prompt."), "password": str("SSH password; authentication field redacted in audit"), "keyfile": str("SSH private key path on the keepsess host; SSH requires password or keyfile. Not a remote path and no automatic agent/key discovery."), "key_passphrase": str("SSH key passphrase; redacted in audit"), "known_hosts": str("Optional local known_hosts path enables verification; never automatically discovered or written. Used unless host_key or insecure=true takes precedence."), "host_key": str("Optional pinned SHA256 SSH host-key fingerprint enables verification; takes precedence over known_hosts unless insecure=true."), "insecure": map[string]any{"type": "boolean", "description": "Compatibility flag: true skips verification even when host_key/known_hosts is supplied. By default verification is skipped unless those fields are supplied; false alone does not enable it."}, "mode": map[string]any{"type": "string", "enum": []string{"stream", "exec"}, "description": "SSH defaults exec for independent commands; explicit exec interactive=true supports standalone interactive programs. Use stream for persistent terminal shells, console logins and network devices. Telnet always stream; never use exec there."}, "config": configSchema(false), "name": str("Optional unique session name alias; stable sN ID remains valid. 1..64 letters/digits/._-, starts with alphanumeric; sN/taskN reserved.")}
+	connect := map[string]any{"profile": str("Explicit named connection recipe from ~/.keepsess.toml [profiles.NAME]. Creates a NEW session, never restores live state or replays input. Loaded at Agent startup; list/initialize._meta show available_profiles (names only). Supply mode matching the profile plus optional name/configuration and target password/keyfile/key_passphrase; protocol/host/port/username/ssh_jumps/host verification cannot override a profile. Profiles require explicit mode, never infer from history; no automatic last profile."), "protocol": map[string]any{"type": "string", "enum": []string{"ssh", "telnet"}, "description": "Required without profile; omit with profile. Final target protocol, independent of optional SSH jumps. SSH requires username and a nonempty password or keyfile (both permitted); Telnet uses explicit stream login input, never SSH credential fields."}, "host": str("Required without profile; omit with profile. Hostname or IP; IPv6 without brackets"), "port": integerSchema("Required without profile; omit with profile. Final target TCP port; normally SSH 22 or Telnet 23, no implicit target port.", 1, 65535), "username": str("SSH target username, required for direct SSH; inherited from profile and cannot override it. For Telnet, login text must be sent explicitly after observing the console prompt."), "password": str("SSH password; authentication field redacted in audit"), "keyfile": str("SSH private key path on the keepsess host; SSH requires password or keyfile. Not a remote path and no automatic agent/key discovery."), "key_passphrase": str("SSH key passphrase; redacted in audit"), "known_hosts": str("Optional local known_hosts path enables verification; never automatically discovered or written. Used unless host_key or insecure=true takes precedence."), "host_key": str("Optional pinned SHA256 SSH host-key fingerprint enables verification; takes precedence over known_hosts unless insecure=true."), "insecure": map[string]any{"type": "boolean", "description": "Compatibility flag: true skips verification even when host_key/known_hosts is supplied. By default verification is skipped unless those fields are supplied; false alone does not enable it."}, "mode": map[string]any{"type": "string", "enum": []string{"stream", "exec"}, "description": "Required on every connect, including with a profile (must match its mode). Choose stream for a persistent terminal or exec for independent SSH commands. In exec mode, interactive=true supports standalone interactive programs. Use stream for persistent terminal shells, console logins and network devices. Telnet always stream; never use exec there."}, "name": str("Optional unique session name alias; stable sN ID remains valid. 1..64 letters/digits/._-, starts with alphanumeric; sN/taskN reserved.")}
+	maps.Copy(connect, configProperties(false))
 	jump := map[string]any{}
 	for _, name := range []string{"host", "port", "username", "password", "keyfile", "key_passphrase", "known_hosts", "host_key", "insecure"} {
 		jump[name] = connect[name]
@@ -402,9 +388,9 @@ func buildDefinitions() map[string]map[string]any {
 		map[string]any{"required": []string{"keyfile"}, "properties": map[string]any{"keyfile": map[string]any{"minLength": 1}}},
 	}
 	connect["ssh_jumps"] = map[string]any{"type": "array", "maxItems": 8, "items": jumpSchema, "description": "Order example: local -> ssh_jumps[0] -> ssh_jumps[1] -> target. SSH forwarding chain for an SSH or Telnet target, first hop nearest this client, then subsequent hops, then the target host/port using protocol. Telnet targets require stream mode. Each hop authenticates and verifies its host key independently with the same precedence as the target. Port defaults 22. Entire chain shares connect_timeout_ms. No shell commands or automatic retries. Reconnect reuses the private chain."}
-	add("connect", "Choose mode BEFORE connecting: SSH servers use exec (default); switches, routers, console shells and Telnet use stream with sendline_text/read. Do not probe by executing a command or retry in another mode automatically. Create a persistent connection and short handle; no terminal output consumed. Optional ssh_jumps (old jumps rejected) are ordered SSH forwarding hops to either an SSH or Telnet target. protocol describes the target. Telnet requires stream; login input remains explicit via send/read. Telnet peer identity is not inferred from a jump. SSH exec has exit status; stream is bidirectional with no input/output attribution. Connect/reconnect return compact SSH peer server/key identity; no identity shell commands. No automatic reconnect/replay; reconnect is explicit. Telnet is plaintext.", connect)
+	add("connect", "Choose mode BEFORE connecting: explicitly pass mode on every call, including with a profile. Use exec for independent SSH commands. Switches, routers, console shells and Telnet use stream with sendline_text/read. Do not probe by executing a command or retry in another mode automatically. Create a persistent connection and short handle; no terminal output consumed. Optional ssh_jumps (old jumps rejected) are ordered SSH forwarding hops to either an SSH or Telnet target. protocol describes the target. Telnet requires stream; login input remains explicit via send/read. Telnet peer identity is not inferred from a jump. SSH exec has exit status; stream is bidirectional with no input/output attribution. Connect/reconnect return compact SSH peer server/key identity; no identity shell commands. No automatic reconnect/replay; reconnect is explicit. Telnet is plaintext.", connect, "mode")
 	profileConflicts := []any{}
-	for _, key := range []string{"protocol", "host", "port", "mode", "username", "ssh_jumps", "known_hosts", "host_key", "insecure"} {
+	for _, key := range []string{"protocol", "host", "port", "username", "ssh_jumps", "known_hosts", "host_key", "insecure"} {
 		profileConflicts = append(profileConflicts, map[string]any{"required": []string{key}})
 	}
 	defs["connect"]["inputSchema"].(map[string]any)["oneOf"] = []any{
@@ -428,7 +414,7 @@ func buildDefinitions() map[string]map[string]any {
 	add("task_rename", "Rename a retained task alias; stable taskN ID remains valid. Task names are process-wide unique among retained records; no output consumed.", map[string]any{"handle": str("Task reference: stable taskN ID or current name, both use handle; name only assigns/renames an alias"), "name": str("New process-wide unique retained task alias: 1..64 ASCII letters/digits/._-, first character alphanumeric; sN/taskN forms reserved. Stable ID unchanged; old alias stops resolving.")}, "handle", "name")
 	add("reconnect", "Explicitly replace an existing connection using its private original connection parameters and current config. Preserve handle; discard old output. No application input, login dialog or command replay. Discards retained task handles. SSH authentication runs normally. Busy while reading/writing/configuring or exec running. Failed reconnect retains parameters for explicit retry; close releases them.", session(), "session")
 	p = session()
-	p["config"] = configSchema(false)
+	maps.Copy(p, configProperties(false))
 	p["instance_name"] = map[string]any{"type": "string", "minLength": 1, "maxLength": 64, "description": "Instance label: 1..64 printable Unicode characters, no surrounding whitespace. Supply alone without session settings; no remote I/O. Shown in the shared Web interface and archives; instance_id stays unchanged."}
 	add("configure", "Without session: set instance_name (display label). With session alone: inspect effective config. With session and patches: atomically update defaults; omitted fields unchanged. Cannot mix instance and session changes. Current readers/writers retain snapshots; read_only changes during application writes return busy with the entire patch unchanged. Connection-only settings and read_only can be changed only here or at connect, never as operation overrides. No authentication data returned.", p)
 	defs["configure"]["inputSchema"].(map[string]any)["oneOf"] = []any{
@@ -449,7 +435,7 @@ func buildDefinitions() map[string]map[string]any {
 		case "status":
 			desc = "Immediately inspect task state, exit_code/exit_signal/warning, unread output (more), interactive/pty/stdin_open, and latest signal request. Does not consume output. Missing exit status is unknown outcome even if state=finished."
 		case "wait":
-			p["config"] = configSchema(true)
+			maps.Copy(p, configProperties(true))
 			desc = "Wait for this task's completion and consume incremental output. Uses top-level timeout_ms and term_on_timeout (override session defaults and legacy config values), ignoring read timeouts/patterns. Does not launch/replay input or occupy the synchronous exec slot. Configured completion timeout attempts TERM by default and retains handle; RPC budget expiry does not signal. Cancellation/output_limit do not signal. Every call gets a fresh completion budget; results include wait_elapsed_ms, started_at, task_elapsed_ms and timeout_source (exec_wait/rpc_budget/caller_deadline). One reader per task."
 		case "signal":
 			p["signal"] = map[string]any{"type": "string", "enum": []string{"ABRT", "ALRM", "FPE", "HUP", "ILL", "INT", "KILL", "PIPE", "QUIT", "SEGV", "TERM", "USR1", "USR2"}, "description": "SSH signal name without SIG prefix. sent confirms only the request write, not delivery or program exit. read_only blocks signals."}
@@ -462,7 +448,7 @@ func buildDefinitions() map[string]map[string]any {
 	}
 	for _, kind := range []string{"exec", "send_text", "send_escaped", "sendline_text", "sendline_escaped", "read_available", "read_until", "read_tail", "read_history"} {
 		p := session()
-		p["config"] = configSchema(true)
+		maps.Copy(p, configProperties(true))
 		desc := ""
 		required := []string{"session"}
 		switch kind {
@@ -516,30 +502,12 @@ func buildDefinitions() map[string]map[string]any {
 			}
 			desc += " Exec tasks require handle only (delete session); streams require session only (delete handle). Output projection options preserve raw history/offsets, scan at most 64KiB/page, and report scan_limit/view_incomplete plus filter counters. Ordinary read/send collection timeouts never send TERM. Empty output includes an explanatory comment; it is not evidence of execution/authentication success."
 		}
-		add(""+kind, desc, p, required...)
+		add(kind, desc, p, required...)
 		if strings.HasPrefix(kind, "read_") || strings.HasPrefix(kind, "send") {
-			defs[""+kind]["inputSchema"].(map[string]any)["oneOf"] = []any{map[string]any{"required": []string{"session"}}, map[string]any{"required": []string{"handle"}}}
+			defs[kind]["inputSchema"].(map[string]any)["oneOf"] = []any{map[string]any{"required": []string{"session"}}, map[string]any{"required": []string{"handle"}}}
 		}
 	}
 	defs["help"] = helpToolSchema()
-	// Present one flat parameter namespace to MCP clients for every tool.
-	for _, def := range defs {
-		input := def["inputSchema"].(map[string]any)
-		props := input["properties"].(map[string]any)
-		if nested, ok := props["config"]; ok {
-			for key, field := range nested.(map[string]any)["properties"].(map[string]any) {
-				props[key] = field
-			}
-			delete(props, "config")
-			required := []string{}
-			for _, key := range input["required"].([]string) {
-				if key != "config" {
-					required = append(required, key)
-				}
-			}
-			input["required"] = required
-		}
-	}
 	for _, name := range []string{"exec", "task_wait"} {
 		props := defs[name]["inputSchema"].(map[string]any)["properties"].(map[string]any)
 		field := cloneMap(props["exec_total_timeout_ms"].(map[string]any))
@@ -785,22 +753,26 @@ func (s *Server) Serve(parent context.Context, in io.Reader, out io.Writer) erro
 				wg.Add(1)
 				go func(m message, workCtx context.Context, stop context.CancelFunc) {
 					defer wg.Done()
-					defer func() { stop(); mu.Lock(); delete(active, string(m.ID)); mu.Unlock() }()
+					defer stop()
 					result := make(chan any, 1)
 					// A stuck local filesystem/library operation cannot hold up its RPC.
 					// Its worker slot remains reserved until it actually finishes.
 					go func() { defer func() { <-slots }(); result <- s.call(workCtx, m.Params) }()
+					var reply any
 					select {
-					case v := <-result:
-						send(m.ID, v, 0, "")
+					case reply = <-result:
 					case <-workCtx.Done():
 						select {
-						case v := <-result:
-							send(m.ID, v, 0, "")
+						case reply = <-result:
 						case <-time.After(50 * time.Millisecond):
-							send(m.ID, toolResult(nil, fmt.Errorf("call cancelled or hard deadline reached: %w; remote command may still be running; inspect session before retrying", workCtx.Err())), 0, "")
+							reply = toolResult(nil, fmt.Errorf("call cancelled or hard deadline reached: %w; remote command may still be running; inspect session before retrying", workCtx.Err()))
 						}
 					}
+					// A client can submit its next call immediately after reading the reply.
+					mu.Lock()
+					delete(active, string(m.ID))
+					mu.Unlock()
+					send(m.ID, reply, 0, "")
 				}(m, workCtx, stop)
 
 			default:

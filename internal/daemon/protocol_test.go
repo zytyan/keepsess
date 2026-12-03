@@ -69,7 +69,7 @@ func TestUnsupportedCapabilityDoesNotWrite(t *testing.T) {
 
 func TestWebTerminalCapabilitiesGateOldAgents(t *testing.T) {
 	p := &peer{capabilities: []string{"exec.v1", "send_text.v1", "task_list.v1"}}
-	for _, kind := range []string{"web_shell", "web_resize", "web_end"} {
+	for _, kind := range []string{"web_shell", "web_resize", "web_end", "web_session_open", "web_session_input", "web_session_resize", "web_session_end"} {
 		result, err := p.WebOperate(context.Background(), kind, core.Request{Session: "s1", Handle: "task1"})
 		if err == nil || result.InputState != "not_sent" {
 			t.Fatal(kind, result, err)

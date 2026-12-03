@@ -2,7 +2,7 @@
 
 复用 keepsess Go 引擎的 Python 库：30 个 MCP 同名方法、显式关键字参数、dataclass 点语法结果，以及同步和异步客户端。零 Python 运行时依赖。
 
-需要 **Python 3.10+** 和独立安装的 **keepsess 0.3.x** 二进制；库不下载引擎。
+需要 **Python 3.10+** 和独立安装且支持工具 API 契约 2 的 **keepsess 0.3.x** 二进制；库不下载引擎。
 
 ## 安装或直接导入
 
@@ -38,7 +38,7 @@ from keepsess import Keepsess
 with Keepsess() as ks:
     ks.configure(instance_name="Python 巡检")
     conn = ks.connect(
-        protocol="ssh", host=os.environ["SSH_HOST"], port=22,
+        protocol="ssh", mode="exec", host=os.environ["SSH_HOST"], port=22,
         username=os.environ["SSH_USER"], password=os.environ["SSH_PASSWORD"],
     )
     result = ks.exec(session=conn.session, command="uname -a")
@@ -74,6 +74,6 @@ PYTHONPATH=python python3 -m unittest discover -s python/tests -v
 python3 python/tools/generate.py --check
 ```
 
-工具 API 契约 2 删除 `sess_` 前缀：使用 `client.connect()` / `client.exec()` 等同名方法，旧方法不再提供。命名连接可用 `client.connect(profile="server")`；配置和生命周期见 [使用文档](../docs/usage.md#命名连接-profile)。引擎应同时升级，`client.meta.api_contract` 可检查契约。
+工具 API 契约 2 删除 `sess_` 前缀：使用 `client.connect()` / `client.exec()` 等同名方法，旧方法不再提供。命名连接可用 `client.connect(profile="server", mode="exec")`；配置和生命周期见 [使用文档](../docs/usage.md#命名连接-profile)。SDK 在初始化时检查 `_meta.api_contract`，缺少契约声明或值与 `"2"` 不符会终止握手并回收子进程。
 
 `client.close(session="s1")` 调用工具关闭一个会话，保留 SDK 客户端进程；`client.close()` 无参数时关闭客户端及其全部连接。异步客户端规则相同，使用 `await`。

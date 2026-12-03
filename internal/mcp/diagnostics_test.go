@@ -97,12 +97,12 @@ func TestNamedProfileCreatesNewSessionsWithoutCredentialDisclosure(t *testing.T)
 	p := core.Options{Protocol: "ssh", Host: args["host"].(string), Port: args["port"].(int), Username: "test", Password: "private-profile-password", Mode: "exec"}
 	s := &Server{Manager: core.NewManager(), Profiles: map[string]core.Options{"server": p}}
 	defer s.Manager.CloseAll()
-	first := directCall(t, s, "connect", map[string]any{"profile": "server", "name": "prod"})
-	second := directCall(t, s, "connect", map[string]any{"profile": "server"})
+	first := directCall(t, s, "connect", map[string]any{"profile": "server", "mode": "exec", "name": "prod"})
+	second := directCall(t, s, "connect", map[string]any{"profile": "server", "mode": "exec"})
 	if first["error"] != nil || first["session"] == second["session"] || second["error"] != nil {
 		t.Fatal(first, second)
 	}
-	for _, args := range []map[string]any{{"profile": "server", "host": "other"}, {"profile": "server", "insecure": false}, {"profile": "last"}, {"profile": nil}} {
+	for _, args := range []map[string]any{{"profile": "server"}, {"profile": "server", "mode": "stream"}, {"profile": "server", "mode": "exec", "host": "other"}, {"profile": "server", "mode": "exec", "insecure": false}, {"profile": "last", "mode": "exec"}, {"profile": nil, "mode": "exec"}} {
 		if v := directCall(t, s, "connect", args); v["error"] == nil {
 			t.Fatal(v)
 		}
@@ -132,11 +132,11 @@ func TestContinuationArgumentsReadFilteredOutputWithoutExecutingAgain(t *testing
 	s := &Server{Manager: core.NewManager()}
 	defer s.Manager.CloseAll()
 	args := connectArgs(addr)
-	args["protocol"] = "ssh"
+	args["protocol"], args["mode"] = "ssh", "exec"
 	args["username"] = "user"
 	args["password"] = "test"
 	conn := directCall(t, s, "connect", args)
-	page := directCall(t, s, "exec", map[string]any{"session": conn["session"], "command": "payload", "include_pattern": "^keep", "max_output_bytes": 32})
+	page := directCall(t, s, "exec", map[string]any{"session": conn["session"], "command": "payload", "config": map[string]any{"include_regex": "^keep", "max_output_bytes": 1}, "max_output_bytes": 32})
 	output, _ := page["output"].(string)
 	for i := 0; i < 100 && page["next_action"] != nil; i++ {
 		action := page["next_action"].(string)
@@ -144,7 +144,7 @@ func TestContinuationArgumentsReadFilteredOutputWithoutExecutingAgain(t *testing
 			t.Fatal(page)
 		}
 		next := page["next_arguments"].(map[string]any)
-		if next["include_pattern"] != "^keep" || next["handle"] == nil {
+		if next["include_pattern"] != "^keep" || next["max_output_bytes"] != float64(32) || next["handle"] == nil {
 			t.Fatal("projection/target lost", page)
 		}
 		page = directCall(t, s, action, next)

@@ -1,6 +1,6 @@
 # keepsess
 
-面向 LLM 的持久 SSH exec / SSH、Telnet 双向流 MCP 工具。纯 Go，固定 Go 1.22.1 验证，发布构建 `CGO_ENABLED=0`，支持 linux/amd64、linux/arm64、windows/amd64。
+面向 LLM 的持久 SSH exec / SSH、Telnet 双向流 MCP 工具。纯 Go，最低 Go 版本见 go.mod，发布构建 `CGO_ENABLED=0`，支持 linux/amd64、linux/arm64、windows/amd64。
 
 项目、Go module、MCP 注册名和 skill 名称统一为 **keepsess**，仓库地址为 [zytyan/keepsess](https://github.com/zytyan/keepsess)。工具名继续使用 `*`，句柄继续使用 `s1`、`s2`；安装器直接写入 keepsess 配置，不迁移旧名称。
 
@@ -62,9 +62,9 @@ port = 23
 mode = "stream"
 ```
 
-调用 `connect({"profile":"server","name":"prod"})`，或 Python `client.connect(profile="server", name="prod")`。每次显式调用都创建新 session，不恢复旧连接/终端状态，不重放输入。`initialize._meta.available_profiles` 和 `list.available_profiles` 仅返回名字；未知引用错误也给出可用名字，但不会断言进程重启。最多 64 个 profile，名字 1..64 ASCII alphanumeric/._-，首位 alphanumeric，区分大小写，`last` 保留且不提供“最近一次”选择。修改配方后需重新启动相应 Agent；daemon 重启不加载到已有 Agent。
+调用 `connect({"profile":"server","mode":"exec","name":"prod"})`，或 Python `client.connect(profile="server", mode="exec", name="prod")`。每次显式调用都创建新 session，不恢复旧连接/终端状态，不重放输入。`initialize._meta.available_profiles` 和 `list.available_profiles` 仅返回名字；未知引用错误也给出可用名字，但不会断言进程重启。最多 64 个 profile，名字 1..64 ASCII alphanumeric/._-，首位 alphanumeric，区分大小写，`last` 保留且不提供“最近一次”选择。修改配方后需重新启动相应 Agent；daemon 重启不加载到已有 Agent。
 
-每个配方必填 protocol/host/port/mode，SSH 必填 username；目标 password/keyfile 可在配方或本次 connect 中提供。profile 不可与 protocol/host/port/mode/username/ssh_jumps/主机校验参数混用，防止无意改变目的地；可同时传 name、顶层配置以及目标 password/keyfile/key_passphrase。目标/跳板的 keyfile、known_hosts 支持 `~/`。配方不存私钥内容或私钥口令；目标口令按调用提供，跳板需使用密码或不需要口令的密钥。配置存在 profile 时 Unix 权限须为 0600；可选目标/跳板 password 是本地明文，不得发布配置。
+每个配方必填 protocol/host/port/mode，SSH 必填 username；目标 password/keyfile 可在配方或本次 connect 中提供。调用必须显式传入与配方一致的 mode。profile 不可与 protocol/host/port/username/ssh_jumps/主机校验参数混用，防止无意改变目的地；可同时传 name、顶层配置以及目标 password/keyfile/key_passphrase。目标/跳板的 keyfile、known_hosts 支持 `~/`。配方不存私钥内容或私钥口令；目标口令按调用提供，跳板需使用密码或不需要口令的密钥。配置存在 profile 时 Unix 权限须为 0600；可选目标/跳板 password 是本地明文，不得发布配置。
 
 profile 与 Web 连接资料分开，不自动将历史资料或人工补录、未验证的 Telnet 凭据转换为配方。Telnet 配方不接受目标 SSH 凭据，登录仍由明确的终端输入完成。
 
@@ -88,7 +88,7 @@ profile 与 Web 连接资料分开，不自动将历史资料或人工补录、�
 
 Telnet 可在详情中补录目标用户名和密码，标注“人工填写，未验证”。密码输入留空保留原值，可显式勾选清空。改用户名后原用户名资料保留为只读历史条目。补录仅更新资料，不改变当前连接或 `reconnect` 参数，不向终端发送输入；Telnet 建连不表示登录成功。此功能不提供从记录发起连接、自动登录、导出或删除入口。凭据不进入 localStorage、浏览器设置导出、MCP 结果或普通历史事件；不要发布连接资料文件。
 
-网页“设置 → 外观与终端 → 退格键发送”可选择保持终端默认（默认值）、BS（0x08）或 DEL（0x7F）。串口经 Telnet 接入时退格无效，可手动尝试 BS 或 DEL；配置仅改变无修饰 Backspace 按键，组合键、粘贴和 IME 输入保持原样。设置立即作用于当前浏览器所有网页交互终端，支持刷新保留、跨标签页同步及设置导入导出，不改变 MCP send 的原始字节语义。
+网页“设置 → 外观与终端 → 退格键发送”可选择保持终端默认（默认值）、BS（0x08）或 DEL（0x7F）。Telnet 写入退格后，若当前画面未见光标回退，网页可提示选择退格模式。提示仅供人工判断，不重发按键。可手动选择 BS 或 DEL；配置仅改变无修饰 Backspace 按键，组合键、粘贴和 IME 输入保持原样。设置立即作用于当前浏览器所有网页交互终端，支持刷新保留、跨标签页同步及设置导入导出，不改变 MCP send 的原始字节语义。
 
 网页“本地回显”仅以半透明文字预览输入，不进入终端输出缓冲、复制内容或输出历史。当前终端收到任意非空远程输出字节时，清除全部预览，再显示远程原文，不匹配内容；无关日志、控制序列或分包字符也会清除预览。关闭回显、锁定、切换、断连或发送失败时也会清除。预览不改变发送内容，不自动重试；开启时密码输入同样可见。
 
@@ -105,7 +105,7 @@ Telnet 可在详情中补录目标用户名和密码，标注“人工填写，�
 
 右上角按钮文字固定为“只读”，按下表示只读、松开表示输入启用；SSH stream、Telnet 的主页面及独立输入页均可点击切换，收到解锁回执后才允许输入。锁定立即清除待发送输入和临时回显，切换/重连恢复只读。SSH exec 主页面和归档的按钮保持按下并禁用；解锁不修改会话级 `read_only`，该保护开启时按钮仍禁用。
 
-主页面默认只读；SSH stream 和 Telnet 可显式解锁后直接输入，操作原会话并与其他操作者共享输入。SSH exec 主页面保持只读，输入使用独立终端页。主页面不保留命令输入框或单任务窗口。左侧列出稳定 `sN` 和当前别名，保留已关闭会话。SSH exec 输出按事件顺序缝合进单窗口，命令使用低强调提示行，历史命令默认收起，点击历史条目定位当前显示范围中的命令，并对命令文字显示约 1.4 秒的淡紫色背景提示后淡出，便于快速找到落点；重复点击会重新触发。提示覆盖软折行，适配明暗主题，不改变终端内容、选区或输入。
+主页面默认只读；SSH stream 和 Telnet 可显式解锁后直接输入，操作原会话并与其他操作者共享输入。SSH exec 主页面保持只读，点击“新建 Shell”在当前页打开人类会话。主页面不保留命令输入框或单任务窗口。左侧列出稳定 `sN` 和当前别名，保留已关闭会话。SSH exec 输出按事件顺序缝合进单窗口，命令使用低强调提示行，历史命令默认收起，点击历史条目定位当前显示范围中的命令，并对命令文字显示约 1.4 秒的淡紫色背景提示后淡出，便于快速找到落点；重复点击会重新触发。提示覆盖软折行，适配明暗主题，不改变终端内容、选区或输入。
 
 输出左侧默认只显示窄色带，点击可整栏展开任务、输出流与每个显示行的时间，再次点击收起。详情浮在当前屏幕左侧，不挤窄终端或触发历史换行；展开时文字整体向右显示，保留原换行宽度；右端超出部分在收起后恢复，文字行首保持可见。色带使用 Canvas 随终端当前视口绘制，软折行不断开。暗色使用柔亮色、亮色使用深色调色板。同一 task 的连续输出共用稳定颜色，stdout/stderr 切换不断开；命令与其连续输出连接；换任务、完成边界和过滤省略处以圆角和间隔断开。软折行继承逻辑行的来源和时间。这里的“程序”指命令/task，不推断远端进程树；PTY 显示混合，缺少可靠标识的记录显示未知。
 
@@ -127,7 +127,7 @@ SSH exec 连续视图与 SSH stream/Telnet 共用当前页面内的历史缓存�
 
 连续视图保留 ANSI 颜色，隔离每个 task/输出流的控制序列，忽略清屏、光标和备用屏幕切换，避免覆盖其他程序输出。不同来源在半行处交错时插入显示换行以明确来源，不推断远端全局写入顺序。原始 PTY 屏幕在独立人类终端保留完整行为。
 
-“打开终端”使用新的浏览器标签页。SSH exec 复用连接，明确解锁并点击启动后创建独立的交互式登录 Bash/PTY；新建人类终端使用 xterm-256color 并启用 PTY ECHO，普通 MCP PTY 默认值不变。空终端页跳过旧历史，新 Shell 从发起前的历史游标补齐，不重新扫完整会话；远端登录 profile 自身仍可能耗时；没有 Bash 时失败，不回退。可从下拉列表恢复已有的人类终端。SSH/Telnet stream 操作原会话，输入与其他操作者共享。关闭页面、断网或刷新不终止 shell，也不会新建 shell 或重发命令；恢复后重新锁定。显式“结束终端”只发送 TERM，请以任务完成状态判断是否退出，不保证信号生效。输入、窗口尺寸及结束操作受当前 `read_only` 保护，沿用任务配额和有界写入；resize 卡住会关闭共享 transport 并报告任务未知。旧 Agent 未协商对应能力时禁用入口。人类终端输出默认进入主窗口，可过滤隐藏。
+SSH exec 会话点击“新建 Shell”，会在当前页打开独立登录 Bash/PTY（xterm-256color，启用 ECHO）。每次点击分配独立的 shN，侧栏可切换和恢复，MCP 会话及任务列表对 AI 隐藏这些终端。各终端共用原 SSH 传输，受其 read_only 约束；切换、刷新或关闭网页会恢复只读，显式结束尝试 TERM。SSH stream 和 Telnet 仍操作原会话。
 
 交互程序若忽略 stdin EOF，可能反复输出 prompt；这不等于工具重复发送输入。普通 `exec` 默认非交互并发送 EOF，需交互的程序应显式设置 `interactive=true`，需要终端时同时设置 `pty=true`，用 `collect_output=false` 先取得 handle，再通过 handle 读写。读取不自动发送终端查询回复或补发回车，`task_close_stdin` 才显式结束交互输入。未实测某内部程序时，不能仅凭 prompt 循环断定其具体原因。
 
@@ -272,7 +272,7 @@ JSON/JSONC 合并保留注释、尾逗号与其他字段；TOML 对已识别服�
 | 工具 | 参数与用途 |
 |---|---|
 | help | 无参数列目录；topic 查询工具/主题，topic+parameter 查询单个参数，query 搜索短摘要；limit 默认 3、最大 5 |
-| connect | 显式 profile，或必填 protocol、host、port；SSH 还必填 username，password/keyfile 至少一个（可同时提供）；可选 SSH 主机校验、ssh_jumps、mode 和顶层配置 |
+| connect | 每次必填 mode。显式 profile 时与配方模式一致，直接连接还必填 protocol、host、port；SSH 还必填 username，password/keyfile 至少一个（可同时提供）；可选 SSH 主机校验、ssh_jumps 和顶层配置 |
 | rename | session、name；更新会话别名，稳定 sN ID 保持有效，不重建连接 |
 | task_rename | handle、name；更新任务别名，稳定 taskN ID 保持有效，不消费输出 |
 | reconnect | session；显式重建连接，复用原参数与当前配置、保留句柄、丢弃旧输出，不重放输入 |
@@ -345,28 +345,30 @@ help(topic="configuration", parameter="line_end") # 配置默认值/协议差异
 
 `exec` 可省略 `session`，仅在恰好保留一个会话时推断；结果仍返回实际 `session`。没有会话时须先 connect，多个会话时必须明确指定，不按在线状态、模式或最近连接筛选。唯一会话已断开时须显式 reconnect，不自动重连；显式指定的会话失效时不回退。任务工具仍须提供 `handle`，`task_list()` 仍列出全部任务。
 
-SSH 默认 mode=exec，适合普通服务器。**exec 仅适配 SSH mode=exec，默认非交互；可用 interactive=true 显式保留任务 stdin。SSH mode=stream 和全部 Telnet 会话直接报错，不发送输入，也不自动回退到交互 shell。**持久终端 shell、console 登录流程和任何 Telnet 会话使用 mode=stream 的 send/read。SSH mode=exec 可显式启动 GDB 等交互任务，再按 task handle 收发。SSH 只是传输协议，不表示 shell 非交互；流静默也不能成为改用 exec 探测或重放的理由。交换机、路由器和 console 必须显式 mode=stream。Telnet 只能使用 stream。SSH 默认不校验主机密钥，也不自动读取或写入 known_hosts。显式提供 host_key（SHA256 指纹）或 known_hosts 文件路径才启用校验，校验失败直接报错。兼容保留 insecure=true 显式跳过；优先级为 insecure=true、host_key、known_hosts。insecure=false 本身不启用校验。
+人类在网页新开的 Shell 默认使用 stream。MCP 的每次 connect 必须显式指定 mode，SSH 可选 exec 或 stream，Telnet 必须传 stream。**exec 仅适配 SSH mode=exec，默认非交互；可用 interactive=true 显式保留任务 stdin。SSH mode=stream 和全部 Telnet 会话直接报错，不发送输入，也不自动回退到交互 shell。**持久终端 shell、console 登录流程和任何 Telnet 会话使用 mode=stream 的 send/read。SSH mode=exec 可显式启动 GDB 等交互任务，再按 task handle 收发。SSH 只是传输协议，不表示 shell 非交互；流静默也不能成为改用 exec 探测或重放的理由。交换机、路由器和 console 使用 stream 模式。Telnet 只能使用 stream。SSH 默认不校验主机密钥，也不自动读取或写入 known_hosts。显式提供 host_key（SHA256 指纹）或 known_hosts 文件路径才启用校验，校验失败直接报错。兼容保留 insecure=true 显式跳过；优先级为 insecure=true、host_key、known_hosts。insecure=false 本身不启用校验。
 
 ```json
 {"protocol":"ssh","host":"server.example","port":22,"username":"operator","keyfile":"/private/id_ed25519","mode":"exec"}
 ```
 
+当前 SSH 实现已移除 DSA（`ssh-dss`）支持。只提供 DSA 主机密钥的目标或跳板需要先启用其他主机密钥，例如 Ed25519，才能连接。
+
 SSH 或 Telnet 目标可通过顶层 `ssh_jumps` 数组指定一个或多个跳板，顺序是本机 → ssh_jumps[0] → ssh_jumps[1] → 目标 host/port，最多 8 跳。每跳填写 host、username 和 password/keyfile，port 默认 22；key_passphrase、host_key、known_hosts、insecure 的含义与目标相同，逐跳独立认证和校验。跳板必须允许 SSH TCP 转发（direct-tcpip），不通过远端 shell 执行 ssh 命令。`protocol` 表示最终目标协议：SSH 目标支持 exec/stream，Telnet 目标仅支持 stream 并继续使用内部 Telnet 实现。旧参数 `jumps` 不再接受。
 
 ```json
-{"protocol":"ssh","host":"target.internal","port":22,"username":"target-user","keyfile":"/path/to/target_key","ssh_jumps":[{"host":"jump1.example","username":"jump-user","keyfile":"/path/to/jump1_key"},{"host":"jump2.internal","username":"jump-user","keyfile":"/path/to/jump2_key"}],"connect_timeout_ms":30000}
+{"protocol":"ssh","mode":"exec","host":"target.internal","port":22,"username":"target-user","keyfile":"/path/to/target_key","ssh_jumps":[{"host":"jump1.example","username":"jump-user","keyfile":"/path/to/jump1_key"},{"host":"jump2.internal","username":"jump-user","keyfile":"/path/to/jump2_key"}],"connect_timeout_ms":30000}
 ```
 
 Telnet 目标示例（登录仍须观察提示后通过 send/read 显式处理，不自动发送目标凭据；最后一个跳板到 Telnet 目标为明文）：
 
 ```json
-{"protocol":"telnet","host":"switch.internal","port":23,"ssh_jumps":[{"host":"bastion.example","username":"jump-user","keyfile":"/path/to/jump_key"}],"connect_timeout_ms":30000}
+{"protocol":"telnet","mode":"stream","host":"switch.internal","port":23,"ssh_jumps":[{"host":"bastion.example","username":"jump-user","keyfile":"/path/to/jump_key"}],"connect_timeout_ms":30000}
 ```
 
 整条链路共用一个 connect_timeout_ms 预算（仍受 RPC 上限约束），失败或取消会关闭已建立的链路，不自动重试。reconnect 私下复用整条跳板链与当前会话配置，保持句柄、不重放命令；close 释放链路与认证参数。SSH 目标的 SSH keepalive 探测目标；Telnet 目标的 SSH keepalive 探测最后一个 SSH 跳板（不检测 Telnet 登录/应用就绪），均穿过前面的跳板；TCP keepalive/排队反压测量本机到第一跳的 TCP 连接。SSH 目标的 connect/reconnect peer 摘要仍描述最终目标；Telnet 目标不返回 peer，不能把跳板身份当作设备身份；跳板认证参数不会进入结果或配置，审计中的密码/私钥口令逐跳脱敏。
 
 ```json
-{"read_idle_timeout_ms":500,"read_total_timeout_ms":30000,"protocol":"telnet","host":"switch.example","port":23}
+{"read_idle_timeout_ms":500,"read_total_timeout_ms":30000,"protocol":"telnet","mode":"stream","host":"switch.example","port":23}
 ```
 
 跳板失败包含 `hop_index`（从 1 开始、最终目标为跳数加 1）、`host`、`port`、`from_host`、`stage` 和 `target`。第一跳的 from_host 是 local，后续是前一跳配置的主机名，不代表实际出口 IP。SSH direct-tcpip 已用于 SSH/Telnet stream 路由；已有 `ssh -L` 转发也可直接通过其监听地址连接，本轮不新增创建/管理 -L/-R/-D 监听工具。
@@ -612,7 +614,7 @@ Linux 使用 SIOCOUTQ/TIOCOUTQ 查询 TCP 排队字节，包含未确认数据�
 
 ## 构建与验证
 
-正常构建只需 **Go 1.22.1**：前端 JS/CSS 和 xterm.js 已用 `go:embed` 打包，不需要 Node.js、npm、前端打包器、CGO 或 C 编译器。首次构建需下载 Go 模块，缓存齐全后可以离线构建。
+构建使用满足 go.mod 最低版本的 Go 工具链。前端 JS/CSS 和 xterm.js 已用 `go:embed` 打包，不需要 Node.js、npm、前端打包器、CGO 或 C 编译器。首次构建需下载 Go 模块，缓存齐全后可以离线构建。
 
 ```sh
 CGO_ENABLED=0 go build -o keepsess ./cmd/keepsess
@@ -622,13 +624,13 @@ CGO_ENABLED=0 go build -o keepsess ./cmd/keepsess
 普通 Go 测试不需要前端工具；`-race` 需要 CGO 和 C 编译器；可选浏览器验收另需 Node.js、Playwright、Chromium。
 
 ```sh
-GOTOOLCHAIN=go1.22.1 go vet ./...
-GOTOOLCHAIN=go1.22.1 go test -race ./...
-GOTOOLCHAIN=go1.22.1 SESSMCP_LONG_TEST=1 go test -race ./... -count=1 -timeout 4m
-GOTOOLCHAIN=go1.22.1 sh scripts/build.sh
+go vet ./...
+go test -race ./...
+SESSMCP_LONG_TEST=1 go test -race ./... -count=1 -timeout 4m
+sh scripts/build.sh
 ```
 
-产物和 SHA256SUMS 位于 dist/，包括 Linux amd64/arm64 与 Windows amd64。build.sh 注入 Git 标识，工作区有改动则带 dirty。固定依赖 x/crypto v0.33.0、x/sys v0.30.0、x/text v0.22.0，Telnet 为内部纯 Go 实现，不引入外部 Telnet 库。
+产物和 SHA256SUMS 位于 dist/，包括 Linux amd64/arm64 与 Windows amd64。build.sh 注入 Git 标识，工作区有改动则带 dirty。Go 模块版本见 go.mod，Telnet 为内部纯 Go 实现，不引入外部 Telnet 库。
 
 测试覆盖真实 SSH 退出与双流、缺失退出状态、Telnet IAC 分包、交换机模式/分页/慢输出、输入转义与线上字节、Unicode/GBK/Shift-JIS 分包与错误策略、超时/取消、读写并发、TCP 满缓冲/队列阈值、stdio 慢消费者及 race。长测试验证真实静默端点的读取在两分钟内结束且 transport 保留。Windows/ARM64 在本地只验证交叉编译；docs/ci.yml 是包含 Windows 短测试的 CI 模板，未自动启用。
 

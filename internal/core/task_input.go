@@ -22,7 +22,8 @@ func (m *Manager) taskInput(ctx context.Context, kind string, r Request) (Result
 	if closeInput && (r.Data != "" || r.CollectOutput != nil || len(r.Config) != 0) {
 		return Result{}, errors.New("close_stdin only accepts handle")
 	}
-	t, err := m.acquireTask(r.Handle)
+	webKind, _ := ctx.Value(webTerminalKey{}).(string)
+	t, err := m.lookupTask(r.Handle, webKind == "web_session_input")
 	if err != nil {
 		return Result{}, err
 	}

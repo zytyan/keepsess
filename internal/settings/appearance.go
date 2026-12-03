@@ -1,17 +1,9 @@
 package settings
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"reflect"
 	"regexp"
-	"strings"
-	"sync"
-
-	"github.com/pelletier/go-toml/v2"
 )
 
 // Appearance changes only the human Web projection, never terminal bytes.
@@ -65,108 +57,4 @@ func (a Appearance) Validate() error {
 		}
 	}
 	return nil
-}
-
-var appearanceMu sync.Mutex
-
-// SaveAppearance preserves unrelated values and comments. Unusual inline/dotted
-// representations are refused instead of rewriting the user's whole file.
-func SaveAppearance(home string, a Appearance) error {
-	if err := a.Validate(); err != nil {
-		return err
-	}
-	appearanceMu.Lock()
-	defer appearanceMu.Unlock()
-	p, err := filepath.EvalSymlinks(filepath.Join(home, ".keepsess.toml"))
-	if err != nil {
-		return err
-	}
-	original, err := os.ReadFile(p)
-	if err != nil {
-		return err
-	}
-	if len(original) > 64<<10 {
-		return errors.New("configuration exceeds 64 KiB")
-	}
-	var before map[string]any
-	if err = toml.Unmarshal(original, &before); err != nil {
-		return err
-	}
-	var kept strings.Builder
-	skip := false
-	for _, line := range strings.SplitAfter(string(original), "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "[") {
-			header := strings.TrimSpace(strings.SplitN(trimmed, "#", 2)[0])
-			skip = header == "[web.appearance]" || header == "[[web.appearance.rules]]"
-		}
-		if !skip {
-			kept.WriteString(line)
-		}
-	}
-	section, err := toml.Marshal(struct {
-		Web struct {
-			Appearance Appearance `toml:"appearance"`
-		} `toml:"web"`
-	}{Web: struct {
-		Appearance Appearance `toml:"appearance"`
-	}{a}})
-	if err != nil {
-		return err
-	}
-	// The encoder emits [web] before its child table; do not redefine that table.
-	section = bytes.TrimPrefix(section, []byte("[web]\n"))
-	updated := append([]byte(strings.TrimRight(kept.String(), "\n")+"\n\n"), section...)
-	var after map[string]any
-	if err = toml.Unmarshal(updated, &after); err != nil {
-		return errors.New("请先将高亮设置改为 [web.appearance] / [[web.appearance.rules]] 表格格式")
-	}
-	remove := func(m map[string]any) {
-		if w, ok := m["web"].(map[string]any); ok {
-			delete(w, "appearance")
-		}
-	}
-	remove(before)
-	remove(after)
-	if !reflect.DeepEqual(before, after) {
-		return errors.New("无法保留其他配置，请手动编辑 [web.appearance]")
-	}
-	if len(updated) > 64<<10 {
-		return errors.New("configuration exceeds 64 KiB")
-	}
-	// Validate the resulting appearance as well, including legacy dotted inputs.
-	var check struct {
-		Web struct {
-			Appearance Appearance `toml:"appearance"`
-		} `toml:"web"`
-	}
-	checkErr := toml.Unmarshal(updated, &check)
-	wantAppearance, _ := toml.Marshal(a)
-	gotAppearance, _ := toml.Marshal(check.Web.Appearance)
-	if checkErr != nil || !bytes.Equal(wantAppearance, gotAppearance) {
-		return errors.New("请先移除内联 appearance 配置，使用 [web.appearance] 表格")
-	}
-	f, err := os.CreateTemp(filepath.Dir(p), ".keepsess-appearance-*.tmp")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if _, err = f.Write(updated); err == nil {
-		err = f.Sync()
-	}
-	closeErr := f.Close()
-	if err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	latest, err := os.ReadFile(p)
-	if err != nil {
-		return err
-	}
-	if !bytes.Equal(latest, original) {
-		return errors.New("配置已被其他程序修改，请重新加载后保存")
-	}
-	return os.Rename(f.Name(), p)
 }

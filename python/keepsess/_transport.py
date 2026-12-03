@@ -79,8 +79,11 @@ class Transport:
                     raise ProtocolError("This SDK requires keepsess 0.3.x")
                 if init.get("protocolVersion") != "2025-11-25":
                     raise ProtocolError("Unsupported MCP protocol version")
+                meta = init.get("_meta")
+                if not isinstance(meta, dict) or meta.get("api_contract") != "2":
+                    raise ProtocolError("This SDK requires keepsess tool API contract 2; upgrade the engine")
                 self.server_info = Record.from_dict(info)
-                self.meta = decode_record(Record, init.get("_meta", {}))
+                self.meta = decode_record(Record, meta)
                 self.notify("notifications/initialized", {})
                 self._started = True
             except BaseException as error:

@@ -13,7 +13,7 @@ func View(root, instance string) (*Store, error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}
-	return &Store{root: root, instance: instance, view: true, done: make(chan struct{}), pending: make(map[uint64]core.Event), subscribers: make(map[*Subscription]bool)}, nil
+	return &Store{root: root, indexGate: make(chan struct{}, 1), instance: instance, view: true, done: make(chan struct{}), pending: make(map[uint64]core.Event), subscribers: make(map[*Subscription]bool)}, nil
 }
 func (s *Store) Update(state State) {
 	s.mu.Lock()

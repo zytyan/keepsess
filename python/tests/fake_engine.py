@@ -17,6 +17,9 @@ def respond(request):
         result = {'protocolVersion': '2025-11-25',
                   'serverInfo': {'name': 'keepsess', 'version': os.environ.get('FAKE_VERSION', '0.3.2+fixture')},
                   '_meta': {'instance_id': 'fixture', 'web': {'enabled': True, 'url': 'http://localhost/'}}}
+        contract = os.environ.get('FAKE_API_CONTRACT', '2')
+        if contract:
+            result['_meta']['api_contract'] = contract
     else:
         args = request['params']['arguments']
         command = args.get('command', '')

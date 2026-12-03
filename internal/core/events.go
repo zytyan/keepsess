@@ -82,6 +82,21 @@ func (s *Session) recordInput(data []byte, encoding string, receipt *Result) {
 }
 
 func (s *Session) emitEvent(e Event, data []byte) {
+	if s.webShell {
+		e.Session, e.Handle, e.Mode, e.Protocol, e.Origin = s.handle, "", "stream", "ssh", "human"
+		e.Status = shellResult(e.Status)
+		e.ReadOnly = s.config.ReadOnly
+		if e.Receipt != nil {
+			v := shellResult(*e.Receipt)
+			e.Receipt = &v
+		}
+		switch e.Kind {
+		case "command":
+			e.Kind, e.Command, e.Cwd = "connecting", "", ""
+		case "task":
+			e.Kind = "session"
+		}
+	}
 	for {
 		n := len(data)
 		if n > 64<<10 {

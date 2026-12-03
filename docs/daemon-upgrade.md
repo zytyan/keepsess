@@ -32,6 +32,7 @@ Web 会短暂断开，浏览器恢复只读。SSH/Telnet 和任务由 Agent 进�
 ## 稳定协议约束
 
 `internal/daemon/wire/daemon.proto` 是从 v2 起永久支持的 wire 契约，独立于内部 Go 类型。
+当前页的人类 Shell 使用新增的 `web_session_open.v1`、`web_session_input.v1`、`web_session_resize.v1` 和 `web_session_end.v1`。新建 `shN` 需要持有 SSH 连接的 Agent 与 Web daemon 均支持这些能力。旧 Agent 的现有连接可继续观察，安排会话结束后再升级 Agent。
 现有操作 `exec.v1`、`send_text.v1`、`task_list.v1` 是能力标识；新操作必须协商能力后发送。
 不支持的操作返回 not_sent，不替代执行；未知通知忽略。软件构建版本不参与相等校验。
 
@@ -41,8 +42,7 @@ ConfigPatch map 的值为单个 JSON 值的 UTF-8 字节，保持现有配置名
 执行的配置也须经能力协商，旧配置仍由 core 验证，不静默降级。
 浏览器协议继续由同一 daemon 的无缓存静态资源提供，不要求旧浏览器代码永久互通。
 
-生成工具：protoc 25.3、protoc-gen-go v1.36.6、Buf v1.47.2。runtime 固定为
-`google.golang.org/protobuf v1.36.6`，支持 Go 1.22.1。生成代码入库，普通构建不需要生成工具。
+生成工具：protoc 25.3、protoc-gen-go v1.36.6、Buf v1.47.2。Protobuf runtime 版本随 go.mod 管理。生成代码入库，普通构建不需要生成工具。
 
 ```sh
 buf generate

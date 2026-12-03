@@ -82,27 +82,24 @@ func (s *Server) connectionPost(w http.ResponseWriter, r *http.Request, save boo
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	if args.Key != "" {
-		if args.Instance != "" || args.Session != "" {
-			http.Error(w, "key and instance/session are mutually exclusive", 400)
-			return
-		}
-		group, err := s.Store.ConnectionGroup(ctx, args.Key, save)
+	if args.Key != "" && (args.Instance != "" || args.Session != "") {
+		http.Error(w, "key and instance/session are mutually exclusive", 400)
+		return
+	}
+	if save && args.Key != "" {
+		group, err := s.Store.ConnectionGroup(ctx, args.Key, true)
 		if err != nil {
 			fail(w, err)
 			return
 		}
-		if save && !group.CanEdit {
+		if !group.CanEdit {
 			http.Error(w, "historical credentials are read-only", 400)
 			return
 		}
-		args.Instance, args.Session = group.Instance, group.Session
-		if save {
-			args.Instance, args.Session = group.EditInstance, group.EditSession
-			if args.Password == nil {
-				password := group.Target.Password
-				args.Password = &password
-			}
+		args.Instance, args.Session = group.EditInstance, group.EditSession
+		if args.Password == nil {
+			password := group.Target.Password
+			args.Password = &password
 		}
 	}
 	if save {
