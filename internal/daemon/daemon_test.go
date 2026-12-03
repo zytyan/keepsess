@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -425,8 +426,15 @@ func TestConcurrentStartersAndPrivateIPC(t *testing.T) {
 		t.Fatal("IPC without token", response.StatusCode)
 	}
 	st, err := os.Stat(filepath.Join(c.RuntimeDir(), "daemon.json"))
-	if err != nil || st.Mode().Perm() != 0600 {
-		t.Fatal(st, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Mode().IsRegular() {
+		t.Fatalf("daemon.json is not a regular file: %v", st.Mode())
+	}
+	// Windows uses the runtime directory's ACL. FileMode only exposes its read-only bit.
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0600 {
+		t.Fatalf("daemon.json permissions = %o, want 0600", st.Mode().Perm())
 	}
 	cancel()
 	wg.Wait()

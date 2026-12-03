@@ -9,13 +9,13 @@ exports.install=page=>page.evaluate(()=>{
  };
 });
 // Verify actual painted pixels as well as render-time DOM styles.
-exports.check=async(page,expression='terminal',{x=0,y=0,width=5,color=[255,133,133]}={})=>{
+async function matchingPixels(page,expression,{x,y,width,color}){
  const clip=await page.evaluate(({expression,x,y,width})=>{
   const term=eval(expression),b=term.element.querySelector('.xterm-screen').getBoundingClientRect();
   return {x:Math.floor(b.x+b.width/term.cols*x),y:Math.floor(b.y+b.height/term.rows*y),width:Math.ceil(b.width/term.cols*width),height:Math.ceil(b.height/term.rows)};
  },{expression,x,y,width});
  const png=(await page.screenshot({clip})).toString('base64');
- const count=await page.evaluate(async({png,color})=>{
+ return page.evaluate(async({png,color})=>{
   const bytes=Uint8Array.from(atob(png),ch=>ch.charCodeAt(0));
   const img=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
   const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
@@ -24,5 +24,18 @@ exports.check=async(page,expression='terminal',{x=0,y=0,width=5,color=[255,133,1
   for(let i=0;i<data.length;i+=4)if(color.every((v,c)=>Math.abs(data[i+c]-v)<20))red++;
   return red;
  },{png,color});
- assert(count>3,`foreground ${color} was not painted: ${count} matching pixels`);
+}
+
+exports.check=async(page,expression='terminal',{x=0,y=0,width=5,color=[255,133,133],timeout=0}={})=>{
+ const deadline=Date.now()+timeout;
+ let count;
+ do{
+  count=await matchingPixels(page,expression,{x,y,width,color});
+  if(count>3)return;
+ }while(Date.now()<deadline);
+ const state=await page.evaluate(expression=>{
+  const term=eval(expression),buffer=term.buffer.active;
+  return {renderer:term.keepsessRenderer,viewportY:buffer.viewportY,firstRow:buffer.getLine(buffer.viewportY)?.translateToString(true),selection:term.hasSelection()};
+ },expression);
+ assert.fail(`foreground ${color} was not painted: ${count} matching pixels; ${JSON.stringify(state)}`);
 };

@@ -92,7 +92,8 @@ const paint=require('./highlight-paint.cjs');
   },null,{timeout:3000});
   await paint.install(page);
   const renderedRed=()=>keywordPaintReady(terminal);
-  await page.waitForFunction(renderedRed);await paint.check(page);
+  // Native scrolling and WebGL decoration updates can precede the composited frame.
+  await page.waitForFunction(renderedRed);await paint.check(page,'terminal',{timeout:3000});
   // Give headless Chromium a conventional native scrollbar with a known thumb.
   await page.addStyleTag({content:'#terminal .xterm-viewport::-webkit-scrollbar{width:14px}#terminal .xterm-viewport::-webkit-scrollbar-thumb{background:#999;min-height:20px}#terminal .xterm-viewport::-webkit-scrollbar-button{display:none;width:0;height:0}'});
   // Drag the native scrollbar thumb to a different historical viewport.
@@ -101,7 +102,8 @@ const paint=require('./highlight-paint.cjs');
   const beforeDrag=await page.evaluate(()=>terminal.buffer.active.viewportY);
   await page.mouse.move(scroll.x,thumbY);await page.mouse.down();await page.mouse.move(scroll.x,scroll.y+scroll.h*.4,{steps:6});await page.mouse.up();
   await page.waitForFunction(before=>terminal.buffer.active.viewportY!==before,beforeDrag);
-  await page.waitForFunction(renderedRed);await paint.check(page);
+  // Native scrolling and WebGL decoration updates can precede the composited frame.
+  await page.waitForFunction(renderedRed);await paint.check(page,'terminal',{timeout:3000});
   assert.equal(await page.evaluate(()=>lastHighlightScan.length<=Math.min(200,terminal.rows*3)),true);
   await page.evaluate(()=>terminal.scrollToTop());
   await page.waitForFunction(()=>[...terminalHighlights].find(h=>h.term===terminal).markers.some(m=>m.line===0));
