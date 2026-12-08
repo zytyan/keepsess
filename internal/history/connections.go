@@ -67,6 +67,26 @@ func (s *Store) RecordConnection(r core.ConnectionRecord) error {
 	}
 }
 
+func (s *Store) connectionDirInfo(instance string) (string, os.FileInfo, error) {
+	dir, err := s.instanceDir(instance)
+	if err != nil {
+		return "", nil, err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return "", nil, errors.New("unknown connection instance")
+	}
+	dir = filepath.Join(dir, "connections")
+	info, err = os.Lstat(dir)
+	if err != nil {
+		return "", nil, err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return "", nil, errors.New("invalid connection storage directory")
+	}
+	return dir, info, nil
+}
+
 func (s *Store) connectionDir(instance string, create bool) (string, error) {
 	dir, err := s.instanceDir(instance)
 	if err != nil {

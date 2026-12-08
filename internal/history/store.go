@@ -254,27 +254,37 @@ func (s *Store) run() {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	var last uint64
+	var syncedSeq uint64
+	var savedState State
+	saved := false
 	writeFailed := false
-	syncDisk := func() {
-		if s.file != nil {
+	syncDisk := func(force bool) {
+		if s.file != nil && (force || last > syncedSeq) {
 			if err := s.file.Sync(); err != nil {
 				s.mu.Lock()
 				s.failLocked("history sync: " + err.Error())
 				s.mu.Unlock()
 			} else {
+				syncedSeq = last
 				s.mu.Lock()
 				s.state.DurableSeq = last
 				s.mu.Unlock()
 			}
 		}
-		if err := writeJSON(filepath.Join(s.root, s.instance, "state.json"), s.Status()); err != nil {
-			s.mu.Lock()
-			s.failLocked("history status write: " + err.Error())
-			s.mu.Unlock()
+		st := s.Status()
+		if force || !saved || st != savedState {
+			if err := writeJSON(filepath.Join(s.root, s.instance, "state.json"), st); err != nil {
+				s.mu.Lock()
+				s.failLocked("history status write: " + err.Error())
+				s.mu.Unlock()
+			} else {
+				savedState = st
+				saved = true
+			}
 		}
 	}
 	defer func() {
-		syncDisk()
+		syncDisk(true)
 		if s.file != nil {
 			_ = s.file.Close()
 		}
@@ -293,7 +303,7 @@ func (s *Store) run() {
 	for {
 		select {
 		case <-tick.C:
-			syncDisk()
+			syncDisk(false)
 		case q, ok := <-s.queue:
 			if !ok {
 				return
@@ -451,20 +461,22 @@ func (s *Store) Instances() ([]Instance, error) {
 			continue
 		}
 		dir := filepath.Join(s.root, d.Name())
-		if i.HasSessions != nil && !*i.HasSessions && ownerActive(dir) {
-			continue
-		}
-		if cleanupEmpty(dir) {
-			continue
-		}
-		has, known := sessionPresence(dir, i)
-		if i.ID == s.instance {
-			s.mu.Lock()
-			has = has || s.hasSessions
-			s.mu.Unlock()
-		}
-		if known && !has {
-			continue
+		if i.HasSessions == nil || !*i.HasSessions {
+			if i.HasSessions != nil && !*i.HasSessions && ownerActive(dir) {
+				continue
+			}
+			if cleanupEmpty(dir) {
+				continue
+			}
+			has, known := sessionPresence(dir, i)
+			if i.ID == s.instance {
+				s.mu.Lock()
+				has = has || s.hasSessions
+				s.mu.Unlock()
+			}
+			if known && !has {
+				continue
+			}
 		}
 		labelBytes, labelErr := os.ReadFile(filepath.Join(dir, "human-name.json"))
 		if labelErr != nil && !errors.Is(labelErr, os.ErrNotExist) {
@@ -556,10 +568,21 @@ func (s *Store) Catalog(instance string, offset, limit int) ([]Record, bool, err
 	return out, false, nil
 }
 
+var readBufPool = sync.Pool{New: func() any { b := make([]byte, 64<<10); return &b }}
+
+type eventHeader struct {
+	Seq  uint64 `json:"seq"`
+	Kind string `json:"kind"`
+}
+
 // Read uses segment-start sequence numbers as a sparse index. At most one
 // segment (4 MiB) is scanned per request; Next also advances across filtered
 // records so scans and replay are always bounded.
 func (s *Store) Read(instance string, after uint64, limit int) (Page, error) {
+	return s.readPage(instance, after, limit, false)
+}
+
+func (s *Store) readPage(instance string, after uint64, limit int, metadataOnly bool) (Page, error) {
 	p := Page{Events: []core.Event{}, Next: after}
 	dir, err := s.instanceDir(instance)
 	if err != nil {
@@ -610,7 +633,15 @@ func (s *Store) Read(instance string, after uint64, limit int) (Page, error) {
 		position += int64(advance)
 		return advance, token, err
 	})
-	scan.Buffer(make([]byte, 64<<10), 3<<20)
+	bufPtr := readBufPool.Get().(*[]byte)
+	buf := *bufPtr
+	defer func() {
+		if cap(buf) == 64<<10 {
+			*bufPtr = buf[:64<<10]
+			readBufPool.Put(bufPtr)
+		}
+	}()
+	scan.Buffer(buf, 3<<20)
 	count := 0
 	bytesRead := 0
 	for scan.Scan() {
@@ -618,8 +649,8 @@ func (s *Store) Read(instance string, after uint64, limit int) (Page, error) {
 		if len(b) == 0 {
 			continue
 		}
-		var e core.Event
-		if err = json.Unmarshal(b, &e); err != nil {
+		var hdr eventHeader
+		if err = json.Unmarshal(b, &hdr); err != nil {
 			// Only a final, unterminated record may be a crash tail. Stop there and
 			// expose the gap instead of accepting malformed history as complete.
 			p.State = s.archiveState(instance)
@@ -631,14 +662,34 @@ func (s *Store) Read(instance string, after uint64, limit int) (Page, error) {
 			p.State.Recording = false
 			return p, nil
 		}
-		if e.Seq <= after {
+		if hdr.Seq <= after {
 			continue
+		}
+		if metadataOnly && (hdr.Kind == "output" || hdr.Kind == "input" || hdr.Kind == "receipt" || hdr.Kind == "instance") {
+			p.Next = hdr.Seq
+			bytesRead += len(b)
+			if bytesRead >= 2<<20 {
+				p.More = true
+				break
+			}
+			continue
+		}
+		var e core.Event
+		if err = json.Unmarshal(b, &e); err != nil {
+			p.State = s.archiveState(instance)
+			if instance == s.instance {
+				p.More = false
+				return p, nil
+			}
+			p.State.Error = "history contains an incomplete/corrupt record"
+			p.State.Recording = false
+			return p, nil
 		}
 		p.Events = append(p.Events, e)
 		p.Next = e.Seq
 		count++
 		bytesRead += len(b)
-		if count >= limit || bytesRead >= 512<<10 {
+		if count >= limit || (!metadataOnly && bytesRead >= 512<<10) || (metadataOnly && bytesRead >= 2<<20) {
 			p.More = true
 			break
 		}
@@ -670,12 +721,43 @@ func (s *Store) archiveState(instance string) State {
 var ErrIndexing = errors.New("archive index rebuilding")
 
 type recovery struct {
+	mu    sync.Mutex
 	after uint64
 	done  bool
 }
 
 func (s *Store) projectionDir(instance string) string {
 	return filepath.Join(s.root, s.instance, "archive-"+instance)
+}
+
+func projectInto(dir string, cache map[string]Record, e core.Event) error {
+	r := Record{Event: e, Command: e.Command, Cwd: e.Cwd}
+	r.Event.EverConnected = e.EverConnected || (e.Kind != "connecting" && e.Status.Connected)
+	r.Event.Data = nil
+	key := e.Session
+	if e.Handle != "" {
+		key += "_" + e.Handle
+	}
+	if !validID.MatchString(key) {
+		return errors.New("invalid journal identity")
+	}
+	prior, ok := cache[key]
+	if !ok {
+		if old, err := os.ReadFile(filepath.Join(dir, key+".meta")); err == nil {
+			if json.Unmarshal(old, &prior) == nil {
+				ok = true
+			}
+		}
+	}
+	if ok {
+		r.Event.EverConnected = r.Event.EverConnected || prior.Event.EverConnected || (prior.Event.Kind != "connecting" && prior.Event.Status.Connected)
+		if r.Command == "" {
+			r.Command = prior.Command
+			r.Cwd = prior.Cwd
+		}
+	}
+	cache[key] = r
+	return nil
 }
 
 // Rebuild writes a reader-private projection cache. It never modifies another
@@ -686,7 +768,6 @@ func (s *Store) Rebuild(instance string) error {
 		return errors.New("invalid archive instance")
 	}
 	s.recoveryMu.Lock()
-	defer s.recoveryMu.Unlock()
 	if s.recoveries == nil {
 		s.recoveries = make(map[string]*recovery)
 	}
@@ -694,24 +775,42 @@ func (s *Store) Rebuild(instance string) error {
 	if r == nil {
 		if len(s.recoveries) >= 128 {
 			for key, prior := range s.recoveries {
-				if prior.done {
+				prior.mu.Lock()
+				done := prior.done
+				prior.mu.Unlock()
+				if done {
 					delete(s.recoveries, key)
 					break
 				}
 			}
 			if len(s.recoveries) >= 128 {
+				s.recoveryMu.Unlock()
 				return errors.New("too many concurrent archive index builds; retry later")
 			}
 		}
 		r = &recovery{}
 		s.recoveries[instance] = r
 	}
+	s.recoveryMu.Unlock()
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.done {
 		return nil
 	}
 	dir := s.projectionDir(instance)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
+	}
+	dirty := make(map[string]Record)
+	flushDirty := func() error {
+		for key, rec := range dirty {
+			if err := writeJSON(filepath.Join(dir, key+".meta"), rec); err != nil {
+				return err
+			}
+			delete(dirty, key)
+		}
+		return nil
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for batch := 0; batch < 16; batch++ {
@@ -720,27 +819,35 @@ func (s *Store) Rebuild(instance string) error {
 			return errors.New("history closed")
 		default:
 		}
-		p, err := s.Read(instance, r.after, 128)
+		p, err := s.readPage(instance, r.after, 128, true)
 		if err != nil {
+			_ = flushDirty()
 			return err
 		}
 		for _, e := range p.Events {
 			if e.Kind == "output" || e.Kind == "input" || e.Kind == "receipt" || e.Kind == "instance" {
 				continue
 			}
-			if err = project(dir, e); err != nil {
+			if err = projectInto(dir, dirty, e); err != nil {
+				_ = flushDirty()
 				return err
 			}
 		}
 		previous := r.after
 		r.after = p.Next
 		if !p.More || p.Next <= previous {
+			if err = flushDirty(); err != nil {
+				return err
+			}
 			r.done = true
 			return nil
 		}
 		if time.Now().After(deadline) {
 			break
 		}
+	}
+	if err := flushDirty(); err != nil {
+		return err
 	}
 	return ErrIndexing
 }

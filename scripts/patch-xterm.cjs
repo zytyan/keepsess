@@ -18,6 +18,14 @@ const changes=[
  ['renderRows(e,t){const i=this._bufferService.buffer,s=i.ybase+i.y', 'renderRows(e,t){if(this._terminal._keepsessDOMRenderFilter&&!this._terminal._keepsessDOMRenderFilter(e,t))return;const i=this._bufferService.buffer,s=i.ybase+i.y'],
  ['r=Math.min(r,this._bufferService.cols);const a=this._bufferService.buffer,h=a.ybase+a.y', 'r=Math.min(r,this._bufferService.cols);if(this._terminal._keepsessDOMRenderFilter&&!this._terminal._keepsessDOMRenderFilter(i,s))return;const a=this._bufferService.buffer,h=a.ybase+a.y'],
  ['get onRender(){return this._core.onRender}', 'get onRender(){return this._core.onRender}registerDOMRenderFilter(e){const t=this._core;if(t._keepsessDOMRenderFilter)throw Error("DOM render filter already registered");t._keepsessDOMRenderFilter=e;return{dispose:()=>{if(t._keepsessDOMRenderFilter===e)t._keepsessDOMRenderFilter=void 0}}}'],
+ // Per-chunk reception timestamps travel with WriteBuffer entries so stream
+ // writes can batch in one render frame without losing line-level timestamps.
+ ['this._writeBuffer=[],this._callbacks=[],', 'this._writeBuffer=[],this._callbacks=[],this._keepsessTimes=[],this._nextKeepsessTime=void 0,'],
+ ['this._writeBuffer.push(e),this._callbacks.push(t),void this._innerWrite()', 'this._writeBuffer.push(e),this._callbacks.push(t),this._keepsessTimes.push(this._nextKeepsessTime),this._nextKeepsessTime=void 0,void this._innerWrite()'],
+ ['this._writeBuffer.push(e),this._callbacks.push(t)}', 'this._writeBuffer.push(e),this._callbacks.push(t),this._keepsessTimes.push(this._nextKeepsessTime),this._nextKeepsessTime=void 0}'],
+ ['const e=this._writeBuffer[this._bufferOffset],s=this._action(e,t);', 'const e=this._writeBuffer[this._bufferOffset];if(this._keepsessTimes[this._bufferOffset]!==void 0&&this._onKeepsessTime)this._onKeepsessTime(this._keepsessTimes[this._bufferOffset]);const s=this._action(e,t);'],
+ ['this._callbacks=this._callbacks.slice(this._bufferOffset),this._bufferOffset=0', 'this._callbacks=this._callbacks.slice(this._bufferOffset),this._keepsessTimes=this._keepsessTimes.slice(this._bufferOffset),this._bufferOffset=0'],
+ ['this._writeBuffer.length=0,this._callbacks.length=0,', 'this._writeBuffer.length=0,this._callbacks.length=0,this._keepsessTimes.length=0,'],
 ];
 let source=fs.readFileSync(file,'utf8');
 for(const [before,after] of changes){

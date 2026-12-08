@@ -132,7 +132,7 @@ type connectionIndex struct {
 
 // Files are published by rename. A directory change invalidates its current
 // records (including manual overlays); version filenames are content-addressed.
-func (s *Store) refreshConnectionIndex(ctx context.Context) (connectionIndex, []string, error) {
+func (s *Store) refreshConnectionIndex(ctx context.Context, needWarnings bool) (connectionIndex, []string, error) {
 	select {
 	case s.indexGate <- struct{}{}:
 		defer func() { <-s.indexGate }()
@@ -164,16 +164,18 @@ func (s *Store) refreshConnectionIndex(ctx context.Context) (connectionIndex, []
 		if err := ctx.Err(); err != nil {
 			return connectionIndex{}, nil, err
 		}
-		var state State
-		if d.Name() == s.instance {
-			state = s.Status()
-		} else {
-			_ = privateConnectionRead(filepath.Join(s.root, d.Name(), "state.json"), &state)
+		if needWarnings && len(warnings) == 0 {
+			var state State
+			if d.Name() == s.instance {
+				state = s.Status()
+			} else {
+				_ = privateConnectionRead(filepath.Join(s.root, d.Name(), "state.json"), &state)
+			}
+			if state.ConnectionError != "" {
+				warn()
+			}
 		}
-		if state.ConnectionError != "" {
-			warn()
-		}
-		dir, err := s.connectionDir(d.Name(), false)
+		dir, rootInfo, err := s.connectionDirInfo(d.Name())
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -181,15 +183,23 @@ func (s *Store) refreshConnectionIndex(ctx context.Context) (connectionIndex, []
 			warn()
 			continue
 		}
-		for _, path := range []string{dir, filepath.Join(dir, "versions")} {
-			info, err := os.Lstat(path)
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
-			if err != nil || !info.IsDir() {
+		type dirEntry struct {
+			path string
+			info os.FileInfo
+		}
+		paths := []dirEntry{{path: dir, info: rootInfo}}
+		versionsPath := filepath.Join(dir, "versions")
+		if vinfo, verr := os.Lstat(versionsPath); verr == nil {
+			if !vinfo.IsDir() || vinfo.Mode()&os.ModeSymlink != 0 {
 				warn()
-				continue
+			} else {
+				paths = append(paths, dirEntry{path: versionsPath, info: vinfo})
 			}
+		} else if !errors.Is(verr, os.ErrNotExist) {
+			warn()
+		}
+		for _, item := range paths {
+			path, info := item.path, item.info
 			old := s.indexScans[path]
 			same := old != nil && old.info.ModTime().Equal(info.ModTime()) && os.SameFile(old.info, info)
 			folder := old
@@ -335,6 +345,10 @@ func (s *Store) indexedGroup(ctx context.Context, key string, refs []connectionR
 		}
 		return history
 	}
+	jumpHosts := make([]string, len(latest.SSHJumps))
+	for i, jump := range latest.SSHJumps {
+		jumpHosts[i] = strings.ToLower(jump.Host)
+	}
 	for _, r := range records {
 		if err := ctx.Err(); err != nil {
 			return ConnectionGroup{}, err
@@ -348,7 +362,7 @@ func (s *Store) indexedGroup(ctx context.Context, key string, refs []connectionR
 		g.PasswordChanges = appendChange(g.PasswordChanges, r.Target.Password, credentialTime(r.ConnectionRecord))
 		for i, jump := range latest.SSHJumps {
 			for _, old := range r.SSHJumps {
-				if endpointKey("ssh", old) == endpointKey("ssh", jump) {
+				if old.Port == jump.Port && old.Username == jump.Username && strings.ToLower(old.Host) == jumpHosts[i] {
 					g.JumpPasswordChanges[i] = appendChange(g.JumpPasswordChanges[i], old.Password, credentialTime(r.ConnectionRecord))
 					break
 				}
@@ -406,7 +420,7 @@ func (s *Store) GroupedConnections(ctx context.Context, after string, limit int)
 			return page, errors.New("invalid connection cursor")
 		}
 	}
-	idx, warnings, err := s.refreshConnectionIndex(ctx)
+	idx, warnings, err := s.refreshConnectionIndex(ctx, true)
 	if err != nil {
 		return page, err
 	}
@@ -430,7 +444,7 @@ func (s *Store) ConnectionGroup(ctx context.Context, key string, secrets bool) (
 	if e != nil || len(b) != 32 {
 		return ConnectionGroup{}, errors.New("invalid connection key")
 	}
-	idx, _, err := s.refreshConnectionIndex(ctx)
+	idx, _, err := s.refreshConnectionIndex(ctx, false)
 	if err != nil {
 		return ConnectionGroup{}, err
 	}

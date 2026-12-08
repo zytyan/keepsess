@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -156,6 +157,7 @@ type Session struct {
 	options                                 Options
 	reconnecting                            bool
 	buf                                     []byte
+	bufHead                                 int
 	base, total, cursor                     int64
 	last, lastUse                           time.Time
 	active                                  int
@@ -193,6 +195,7 @@ type Manager struct {
 	generation             uint64
 	pending                map[string]context.CancelFunc
 	retired                map[string]retiredSession
+	tunnelCount            atomic.Int32
 }
 
 func NewManager() *Manager {
@@ -355,6 +358,66 @@ func (s *Session) signal() {
 	default:
 	}
 }
+func (s *Session) clearBufLocked() {
+	s.buf = nil
+	s.bufHead = 0
+}
+func (s *Session) bufByteLocked(i int) byte {
+	if s.bufHead == 0 {
+		return s.buf[i]
+	}
+	return s.buf[(s.bufHead+i)%len(s.buf)]
+}
+func (s *Session) copyBufLocked(start, end int) []byte {
+	if end <= start {
+		return nil
+	}
+	n := end - start
+	out := make([]byte, n)
+	if s.bufHead == 0 {
+		copy(out, s.buf[start:end])
+		return out
+	}
+	first := (s.bufHead + start) % len(s.buf)
+	copied := copy(out, s.buf[first:])
+	if copied < n {
+		copy(out[copied:], s.buf[:n-copied])
+	}
+	return out
+}
+func (s *Session) appendBufLocked(p []byte) {
+	if len(p) == 0 {
+		return
+	}
+	if len(p) >= HistoryLimit {
+		if cap(s.buf) < HistoryLimit {
+			s.buf = make([]byte, HistoryLimit)
+		} else {
+			s.buf = s.buf[:HistoryLimit]
+		}
+		copy(s.buf, p[len(p)-HistoryLimit:])
+		s.bufHead = 0
+		return
+	}
+	if s.bufHead == 0 && len(s.buf)+len(p) <= HistoryLimit {
+		s.buf = append(s.buf, p...)
+		return
+	}
+	if len(s.buf) < HistoryLimit {
+		old := s.buf
+		s.buf = make([]byte, HistoryLimit)
+		drop := len(old) + len(p) - HistoryLimit
+		n := copy(s.buf, old[drop:])
+		copy(s.buf[n:], p)
+		s.bufHead = 0
+		return
+	}
+	n := copy(s.buf[s.bufHead:], p)
+	if n < len(p) {
+		copy(s.buf, p[n:])
+	}
+	s.bufHead = (s.bufHead + len(p)) % HistoryLimit
+}
 func (s *Session) Write(p []byte) (int, error) { return s.writeOutput(p, "") }
 func (s *Session) writeOutput(p []byte, source string) (int, error) {
 	s.mu.Lock()
@@ -365,14 +428,7 @@ func (s *Session) writeOutput(p []byte, source string) (int, error) {
 	s.recordSourceLocked("output", p, "", "", nil, source)
 	s.last = time.Now()
 	s.total += int64(len(p))
-	if len(p) >= HistoryLimit {
-		s.buf = append(s.buf[:0], p[len(p)-HistoryLimit:]...)
-	} else {
-		s.buf = append(s.buf, p...)
-		if len(s.buf) > HistoryLimit {
-			s.buf = append([]byte(nil), s.buf[len(s.buf)-HistoryLimit:]...)
-		}
-	}
+	s.appendBufLocked(p)
 	s.base = s.total - int64(len(s.buf))
 	s.signal()
 	return len(p), nil
@@ -450,7 +506,7 @@ func (s *Session) expire(now time.Time) bool {
 		s.retiredReason = "session_idle_expired"
 		s.recordLocked("session", nil, "", "", nil)
 		s.options = Options{}
-		s.buf = nil
+		s.clearBufLocked()
 		s.base = s.total
 		s.cursor = s.total
 		s.discardTasksLocked()
@@ -502,7 +558,7 @@ func (m *Manager) Close(id string) (Result, error) {
 	s.retiredReason = "explicit_close"
 	s.recordLocked("session", nil, "", "", nil)
 	s.options = Options{}
-	s.buf = nil
+	s.clearBufLocked()
 	s.base = s.total
 	s.cursor = s.total
 	s.discardTasksLocked()
@@ -529,7 +585,7 @@ func (m *Manager) CloseAll() {
 		s.retiredReason = "explicit_close"
 		s.recordLocked("session", nil, "", "", nil)
 		s.options = Options{}
-		s.buf = nil
+		s.clearBufLocked()
 		s.base = s.total
 		s.cursor = s.total
 		s.discardTasksLocked()
@@ -927,7 +983,7 @@ func (m *Manager) Reconnect(parent context.Context, id string) (Result, error) {
 	m.mu.Unlock()
 	old.disconnect("")
 	old.mu.Lock()
-	old.buf = nil
+	old.clearBufLocked()
 	old.base, old.cursor = old.total, old.total
 	old.discardTasksLocked()
 	old.mu.Unlock()
@@ -954,7 +1010,7 @@ func (m *Manager) Reconnect(parent context.Context, id string) (Result, error) {
 	old.mu.Lock()
 	old.disposed = true
 	old.options = Options{}
-	old.buf = nil
+	old.clearBufLocked()
 	old.mu.Unlock()
 	connectionWarning := ""
 	if valid {
@@ -971,7 +1027,7 @@ func (m *Manager) Reconnect(parent context.Context, id string) (Result, error) {
 		next.mu.Lock()
 		next.disposed = true
 		next.options = Options{}
-		next.buf = nil
+		next.clearBufLocked()
 		next.mu.Unlock()
 		next.disconnect("")
 		return Result{}, errors.New("reconnect cancelled by close; use connect")

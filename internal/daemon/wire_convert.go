@@ -30,9 +30,11 @@ func encodeRequest(v core.Request) *wire.Request {
 		x := bool(*v.CollectOutput)
 		w.CollectOutput = &x
 	}
-	w.Config = make(map[string][]byte)
-	for k, x := range v.Config {
-		w.Config[k] = []byte(x)
+	if len(v.Config) > 0 {
+		w.Config = make(map[string][]byte, len(v.Config))
+		for k, x := range v.Config {
+			w.Config[k] = []byte(x)
+		}
 	}
 	w.Lines = int64(v.Lines)
 	if v.Offset != nil {
@@ -66,9 +68,11 @@ func decodeRequest(w *wire.Request) core.Request {
 		x := bool(*w.CollectOutput)
 		v.CollectOutput = &x
 	}
-	v.Config = make(core.ConfigPatch)
-	for k, x := range w.Config {
-		v.Config[k] = json.RawMessage(x)
+	if len(w.Config) > 0 {
+		v.Config = make(core.ConfigPatch, len(w.Config))
+		for k, x := range w.Config {
+			v.Config[k] = json.RawMessage(x)
+		}
 	}
 	v.Lines = int(w.Lines)
 	if w.Offset != nil {

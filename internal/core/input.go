@@ -102,23 +102,38 @@ type decodedWindow struct {
 }
 
 func decodeWindow(raw []byte, c Config, final bool) decodedWindow {
-	d := decodedWindow{bounds: []int{0}}
+	capHint := len(raw)
+	if int64(capHint) > c.MaxOutputBytes {
+		capHint = int(c.MaxOutputBytes)
+	}
+	d := decodedWindow{bounds: make([]int, 1, capHint+1)}
 	enc, _ := textEncoding(c.Encoding)
+	var dec *encoding.Decoder
+	if c.Encoding != "utf-8" && enc != nil {
+		dec = enc.NewDecoder()
+	}
+	var scratch [8]byte
 	var out strings.Builder
+	out.Grow(capHint)
 	for pos := 0; pos < len(raw); {
 		width := 1
 		valid := true
 		var piece string
+		var pieceBytes []byte
 		if c.Encoding == "utf-8" {
-			if !utf8.FullRune(raw[pos:]) && !final {
-				d.incomplete = true
-				break
-			}
-			r, w := utf8.DecodeRune(raw[pos:])
-			width = w
-			valid = !(r == utf8.RuneError && w == 1)
-			if valid {
-				piece = string(r)
+			if raw[pos] < utf8.RuneSelf {
+				pieceBytes = raw[pos : pos+1]
+			} else {
+				if !utf8.FullRune(raw[pos:]) && !final {
+					d.incomplete = true
+					break
+				}
+				r, w := utf8.DecodeRune(raw[pos:])
+				width = w
+				valid = !(r == utf8.RuneError && w == 1)
+				if valid {
+					pieceBytes = raw[pos : pos+width]
+				}
 			}
 		} else {
 			b := raw[pos]
@@ -144,11 +159,13 @@ func decodeWindow(raw []byte, c Config, final bool) decodedWindow {
 				width = 1
 			}
 			if valid {
-				text, err := enc.NewDecoder().Bytes(raw[pos : pos+width])
-				piece = string(text)
-				if err != nil || strings.ContainsRune(piece, utf8.RuneError) {
+				dec.Reset()
+				nDst, _, err := dec.Transform(scratch[:], raw[pos:pos+width], true)
+				if err != nil || bytes.Contains(scratch[:nDst], []byte("\uFFFD")) {
 					valid = false
 					width = 1
+				} else {
+					pieceBytes = scratch[:nDst]
 				}
 			}
 		}
@@ -165,14 +182,22 @@ func decodeWindow(raw []byte, c Config, final bool) decodedWindow {
 				piece = fmt.Sprintf(`\x%02X`, raw[pos])
 			}
 		}
-		if int64(out.Len()+len(piece)) > c.MaxOutputBytes {
+		pieceLen := len(pieceBytes)
+		if !valid {
+			pieceLen = len(piece)
+		}
+		if int64(out.Len()+pieceLen) > c.MaxOutputBytes {
 			d.limited = true
-			d.minimum = len(piece)
+			d.minimum = pieceLen
 			break
 		}
 		pos += width
-		out.WriteString(piece)
-		for j := 0; j < len(piece); j++ {
+		if valid {
+			out.Write(pieceBytes)
+		} else {
+			out.WriteString(piece)
+		}
+		for j := 0; j < pieceLen; j++ {
 			d.bounds = append(d.bounds, pos)
 		}
 		d.consumed = pos

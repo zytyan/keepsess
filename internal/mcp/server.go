@@ -47,7 +47,7 @@ func strict(b []byte, v any) error {
 	}
 	return nil
 }
-func toolResult(v any, e error) any {
+func normalizeToolValue(v any, e error) (any, bool) {
 	bad := e != nil
 	if e != nil {
 		v = map[string]any{"error": e.Error()}
@@ -70,62 +70,68 @@ func toolResult(v any, e error) any {
 	if r, ok := v.(core.Result); ok && r.Error != "" {
 		bad = true
 	}
+	return v, bad
+}
+func toolResult(v any, e error) any {
+	v, bad := normalizeToolValue(v, e)
 	b, _ := json.Marshal(v)
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": string(b)}}, "structuredContent": v, "isError": bad}
 }
-func (s *Server) call(ctx context.Context, p json.RawMessage) (response any) {
+func (s *Server) call(ctx context.Context, p json.RawMessage) any {
+	v, err, name, patch := s.callInner(ctx, p)
+	v, _ = normalizeToolValue(v, err)
+	if r, ok := v.(core.Result); ok {
+		if s.Manager != nil {
+			r.InstanceID = s.Manager.InstanceID()
+		}
+		if r.DisconnectReason == "unknown_handle" {
+			r.AvailableProfiles = s.profileNames()
+			r.Guidance = "This instance does not retain that reference; closure, expiry, an instance change or a wrong reference are possible. Inspect list. A named profile explicitly creates a new connection; never replay earlier input."
+		}
+		return toolResult(explainResult(r, name, patch), nil)
+	}
+	if value, ok := v.(map[string]any); ok && value["error"] != nil {
+		if s.Manager != nil {
+			value["instance_id"] = s.Manager.InstanceID()
+		}
+		if strings.Contains(fmt.Sprint(value["error"]), "busy") {
+			value["next_action"] = "list"
+			value["guidance"] = "Let the active operation return before trying again; do not poll in a busy loop."
+		}
+		return toolResult(value, nil)
+	}
+	return toolResult(v, nil)
+}
+func (s *Server) callInner(ctx context.Context, p json.RawMessage) (any, error, string, core.ConfigPatch) {
 	var args struct {
 		Name      string          `json:"name"`
 		Arguments json.RawMessage `json:"arguments"`
 		Meta      json.RawMessage `json:"_meta,omitempty"`
 	}
 	if e := strict(p, &args); e != nil {
-		return toolResult(nil, e)
+		return nil, e, "", nil
 	}
 	if len(args.Arguments) == 0 {
 		args.Arguments = json.RawMessage(`{}`)
 	}
 	var keys map[string]json.RawMessage
 	var patch core.ConfigPatch
-	defer func() {
-		if out, ok := response.(map[string]any); ok {
-			if r, ok := out["structuredContent"].(core.Result); ok {
-				if s.Manager != nil {
-					r.InstanceID = s.Manager.InstanceID()
-				}
-				if r.DisconnectReason == "unknown_handle" {
-					r.AvailableProfiles = s.profileNames()
-					r.Guidance = "This instance does not retain that reference; closure, expiry, an instance change or a wrong reference are possible. Inspect list. A named profile explicitly creates a new connection; never replay earlier input."
-				}
-				response = toolResult(explainResult(r, args.Name, patch), nil)
-			} else if value, ok := out["structuredContent"].(map[string]any); ok && value["error"] != nil {
-				if s.Manager != nil {
-					value["instance_id"] = s.Manager.InstanceID()
-				}
-				if strings.Contains(fmt.Sprint(value["error"]), "busy") {
-					value["next_action"] = "list"
-					value["guidance"] = "Let the active operation return before trying again; do not poll in a busy loop."
-				}
-				response = toolResult(value, nil)
-			}
-		}
-	}()
 	if e := json.Unmarshal(args.Arguments, &keys); e != nil || keys == nil {
-		return toolResult(nil, errors.New("arguments must be an object"))
+		return nil, errors.New("arguments must be an object"), args.Name, nil
 	}
 	def, ok := definitions[args.Name]
 	if !ok {
-		return toolResult(nil, unknownTool(args.Name))
+		return nil, unknownTool(args.Name), args.Name, nil
 	}
 	props := def["inputSchema"].(map[string]any)["properties"].(map[string]any)
 	if err := normalizeAliases(args.Name, props, keys, false); err != nil {
-		return toolResult(nil, err)
+		return nil, err, args.Name, nil
 	}
 	if args.Name == "exec" {
 		if raw, present := keys["session"]; present {
 			var id string
 			if err := json.Unmarshal(raw, &id); err != nil || id == "" {
-				return toolResult(nil, errors.New("session must be a non-empty string when supplied; omit it to infer the sole retained session"))
+				return nil, errors.New("session must be a non-empty string when supplied; omit it to infer the sole retained session"), args.Name, nil
 			}
 		}
 	}
@@ -136,25 +142,25 @@ func (s *Server) call(ctx context.Context, p json.RawMessage) (response any) {
 	sort.Strings(argumentKeys)
 	for _, k := range argumentKeys {
 		if _, ok := props[k]; !ok && !(k == "config" && props["encoding"] != nil) {
-			return toolResult(nil, argumentError(args.Name, k, false))
+			return nil, argumentError(args.Name, k, false), args.Name, nil
 		}
 		if string(keys[k]) == "null" {
-			return toolResult(nil, fmt.Errorf("%s cannot be null; omit optional fields", k))
+			return nil, fmt.Errorf("%s cannot be null; omit optional fields", k), args.Name, nil
 		}
 	}
 	for _, k := range def["inputSchema"].(map[string]any)["required"].([]string) {
 		if _, ok := keys[k]; !ok {
-			return toolResult(nil, argumentError(args.Name, k, true))
+			return nil, argumentError(args.Name, k, true), args.Name, nil
 		}
 	}
 	if raw, ok := keys["env"]; ok {
 		var env map[string]*string
 		if err := json.Unmarshal(raw, &env); err != nil {
-			return toolResult(nil, errors.New("env must be an object of string values"))
+			return nil, errors.New("env must be an object of string values"), args.Name, nil
 		}
 		for _, value := range env {
 			if value == nil {
-				return toolResult(nil, errors.New("env values must be strings, not null"))
+				return nil, errors.New("env values must be strings, not null"), args.Name, nil
 			}
 		}
 	}
@@ -163,16 +169,16 @@ func (s *Server) call(ctx context.Context, p json.RawMessage) (response any) {
 		_, hasHandle := keys["handle"]
 		if hasSession == hasHandle {
 			if hasSession {
-				return toolResult(nil, errors.New("exec tasks require handle only: remove session; streams require session only: remove handle"))
+				return nil, errors.New("exec tasks require handle only: remove session; streams require session only: remove handle"), args.Name, nil
 			}
-			return toolResult(nil, errors.New("target missing: provide handle for an exec task or session for a stream"))
+			return nil, errors.New("target missing: provide handle for an exec task or session for a stream"), args.Name, nil
 		}
 	}
 	if s.Audit != nil {
 		var record any
 		_ = json.Unmarshal(p, &record)
 		if e := s.Audit.Record(record); e != nil {
-			return toolResult(nil, fmt.Errorf("audit unavailable: %w", e))
+			return nil, fmt.Errorf("audit unavailable: %w", e), args.Name, nil
 		}
 	}
 	// Public tool arguments are flat. Preserve legacy nested config only at the
@@ -181,11 +187,11 @@ func (s *Server) call(ctx context.Context, p json.RawMessage) (response any) {
 		patch = core.ConfigPatch{}
 		if raw, ok := keys["config"]; ok {
 			if err := json.Unmarshal(raw, &patch); err != nil || patch == nil {
-				return toolResult(nil, errors.New("legacy config must be an object; supply configuration parameters at the top level"))
+				return nil, errors.New("legacy config must be an object; supply configuration parameters at the top level"), args.Name, nil
 			}
 		}
 		if err := normalizeAliases(args.Name, props, patch, true); err != nil {
-			return toolResult(nil, err)
+			return nil, err, args.Name, nil
 		}
 		for k := range core.ConfigDescriptions() {
 			if raw, ok := keys[k]; ok {
@@ -200,25 +206,25 @@ func (s *Server) call(ctx context.Context, p json.RawMessage) (response any) {
 	case "get_file", "put_file":
 		var r core.FileRequest
 		if e := strict(args.Arguments, &r); e != nil {
-			return toolResult(nil, e)
+			return nil, e, args.Name, patch
 		}
 		v, e := s.Manager.Transfer(ctx, args.Name == "put_file", r)
-		return toolResult(v, e)
+		return v, e, args.Name, patch
 	case "tunnel_open", "tunnel_list", "tunnel_close":
 		var r core.TunnelRequest
 		if e := strict(args.Arguments, &r); e != nil {
-			return toolResult(nil, e)
+			return nil, e, args.Name, patch
 		}
 		v, e := s.Manager.Tunnel(ctx, strings.TrimPrefix(args.Name, "tunnel_"), r)
-		return toolResult(v, e)
+		return v, e, args.Name, patch
 
 	case "help":
 		var r helpRequest
 		if e := strict(args.Arguments, &r); e != nil {
-			return toolResult(nil, e)
+			return nil, e, args.Name, patch
 		}
 		v, e := builtinHelp(r)
-		return toolResult(v, e)
+		return v, e, args.Name, patch
 	case "rename", "task_rename":
 		var r struct {
 			Session string `json:"session"`
@@ -226,25 +232,25 @@ func (s *Server) call(ctx context.Context, p json.RawMessage) (response any) {
 			Name    string `json:"name"`
 		}
 		if e := strict(args.Arguments, &r); e != nil {
-			return toolResult(nil, e)
+			return nil, e, args.Name, patch
 		}
 		if args.Name == "rename" {
 			v, e := s.Manager.RenameSession(r.Session, r.Name)
-			return toolResult(v, e)
+			return v, e, args.Name, patch
 		}
 		v, e := s.Manager.RenameTask(r.Handle, r.Name)
-		return toolResult(v, e)
+		return v, e, args.Name, patch
 	case "connect":
 		var o core.Options
 		if e := strict(args.Arguments, &o); e != nil {
-			return toolResult(nil, e)
+			return nil, e, args.Name, patch
 		}
 		o, e := s.profileOptions(o, keys)
 		if e != nil {
-			return toolResult(nil, e)
+			return nil, e, args.Name, patch
 		}
 		v, e := s.Manager.Connect(ctx, o)
-		return toolResult(v, e)
+		return v, e, args.Name, patch
 	case "configure":
 		var r struct {
 			Session      string           `json:"session"`
@@ -252,64 +258,64 @@ func (s *Server) call(ctx context.Context, p json.RawMessage) (response any) {
 			Config       core.ConfigPatch `json:"config"`
 		}
 		if e := strict(args.Arguments, &r); e != nil {
-			return toolResult(nil, e)
+			return nil, e, args.Name, patch
 		}
 		if r.InstanceName != nil {
 			if _, hasSession := keys["session"]; hasSession || len(r.Config) != 0 {
-				return toolResult(nil, errors.New("instance-level instance_name cannot be mixed with session settings"))
+				return nil, errors.New("instance-level instance_name cannot be mixed with session settings"), args.Name, patch
 			}
 			if _, e := s.Manager.RenameInstance(*r.InstanceName); e != nil {
-				return toolResult(nil, e)
+				return nil, e, args.Name, patch
 			}
-			return toolResult(map[string]any{"instance_id": s.Manager.InstanceID(), "instance_name": s.Manager.InstanceName(), "comment": "Instance label updated; no remote input."}, nil)
+			return map[string]any{"instance_id": s.Manager.InstanceID(), "instance_name": s.Manager.InstanceName(), "comment": "Instance label updated; no remote input."}, nil, args.Name, patch
 		}
 		if r.Session == "" {
-			return toolResult(nil, errors.New("provide instance_name without session, or session with session settings"))
+			return nil, errors.New("provide instance_name without session, or session with session settings"), args.Name, patch
 		}
 		if len(r.Config) == 0 {
 			v, e := s.Manager.GetConfig(r.Session)
-			return toolResult(v, e)
+			return v, e, args.Name, patch
 		}
 		v, e := s.Manager.Configure(r.Session, r.Config)
-		return toolResult(v, e)
+		return v, e, args.Name, patch
 	case "get_config", "close", "reconnect":
 		var r struct {
 			Session string `json:"session"`
 		}
 		if e := strict(args.Arguments, &r); e != nil {
-			return toolResult(nil, e)
+			return nil, e, args.Name, patch
 		}
 		if args.Name == "get_config" {
 			v, e := s.Manager.GetConfig(r.Session)
-			return toolResult(v, e)
+			return v, e, args.Name, patch
 		}
 		if args.Name == "reconnect" {
 			v, e := s.Manager.Reconnect(ctx, r.Session)
-			return toolResult(v, e)
+			return v, e, args.Name, patch
 		}
 		v, e := s.Manager.Close(r.Session)
-		return toolResult(v, e)
+		return v, e, args.Name, patch
 	case "task_list":
 		var r struct {
 			Session string `json:"session,omitempty"`
 		}
 		if e := strict(args.Arguments, &r); e != nil {
-			return toolResult(nil, e)
+			return nil, e, args.Name, patch
 		}
 		v, e := s.Manager.TaskList(r.Session)
-		return toolResult(map[string]any{"instance_id": s.Manager.InstanceID(), "tasks": v}, e)
+		return map[string]any{"instance_id": s.Manager.InstanceID(), "tasks": v}, e, args.Name, patch
 	case "list":
-		return toolResult(map[string]any{"instance_id": s.Manager.InstanceID(), "instance_name": s.Manager.InstanceName(), "sessions": s.Manager.List(), "api_contract": APIContract, "available_profiles": s.profileNames(), "web": s.webInfo()}, nil)
+		return map[string]any{"instance_id": s.Manager.InstanceID(), "instance_name": s.Manager.InstanceName(), "sessions": s.Manager.List(), "api_contract": APIContract, "available_profiles": s.profileNames(), "web": s.webInfo()}, nil, args.Name, patch
 	case "close_all":
 		s.Manager.CloseAll()
-		return toolResult(map[string]any{"reason": "closed", "connected": false}, nil)
+		return map[string]any{"reason": "closed", "connected": false}, nil, args.Name, patch
 	default:
 		var r core.Request
 		if e := strict(args.Arguments, &r); e != nil {
-			return toolResult(nil, e)
+			return nil, e, args.Name, patch
 		}
 		v, e := s.Manager.Operate(ctx, args.Name, r)
-		return toolResult(v, e)
+		return v, e, args.Name, patch
 	}
 }
 func schema(props map[string]any, required ...string) map[string]any {

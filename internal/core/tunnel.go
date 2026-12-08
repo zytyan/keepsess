@@ -23,33 +23,65 @@ type TunnelRequest struct {
 	TargetPort int    `json:"target_port"`
 }
 
-var tunnelCount atomic.Int32
-
 type Tunnel struct {
 	done        chan struct{}
 	transport   io.Closer
+	counter     *atomic.Int32
 	mu          sync.Mutex
 	listener    net.Listener
 	connections map[net.Conn]bool
+	activeConns int
 	closed      bool
 	info        map[string]any
 }
 
 func (t *Tunnel) close() {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	if t.closed {
+		t.mu.Unlock()
 		return
 	}
 	t.closed = true
 	close(t.done)
-	tunnelCount.Add(-1)
-	timer := time.AfterFunc(time.Second, func() { t.transport.Close() })
-	t.listener.Close()
-	defer timer.Stop()
+	if t.counter != nil {
+		t.counter.Add(-1)
+	}
+	listener := t.listener
+	conns := make([]net.Conn, 0, len(t.connections))
 	for c := range t.connections {
+		conns = append(conns, c)
+	}
+	t.mu.Unlock()
+	timer := time.AfterFunc(time.Second, func() { t.transport.Close() })
+	listener.Close()
+	defer timer.Stop()
+	for _, c := range conns {
 		c.Close()
 	}
+}
+func (t *Tunnel) acceptConn(c net.Conn) (bool, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed {
+		return false, false
+	}
+	if t.activeConns >= 64 {
+		return false, true
+	}
+	t.activeConns++
+	t.connections[c] = true
+	return true, false
+}
+func (t *Tunnel) releaseConn(c net.Conn) {
+	t.mu.Lock()
+	if t.activeConns > 0 {
+		t.activeConns--
+	}
+	delete(t.connections, c)
+	t.mu.Unlock()
+	timer := time.AfterFunc(time.Second, func() { t.transport.Close() })
+	defer timer.Stop()
+	c.Close()
 }
 func (t *Tunnel) track(c net.Conn) bool {
 	t.mu.Lock()
@@ -76,7 +108,6 @@ func (m *Manager) Tunnel(ctx context.Context, action string, r TunnelRequest) (a
 	}
 	if action != "open" {
 		s.mu.Lock()
-		defer s.mu.Unlock()
 		if action == "list" {
 			a := []any{}
 			for _, t := range s.tunnels {
@@ -90,14 +121,17 @@ func (m *Manager) Tunnel(ctx context.Context, action string, r TunnelRequest) (a
 				t.mu.Unlock()
 				a = append(a, info)
 			}
+			s.mu.Unlock()
 			return a, nil
 		}
 		t := s.tunnels[r.Handle]
 		if t == nil {
+			s.mu.Unlock()
 			return nil, errors.New("unknown tunnel handle")
 		}
-		t.close()
 		delete(s.tunnels, r.Handle)
+		s.mu.Unlock()
+		t.close()
 		return map[string]any{"handle": r.Handle, "closed": true}, nil
 	}
 	if r.Type != "local" && r.Type != "remote" && r.Type != "dynamic" && r.Type != "remote_dynamic" {
@@ -128,14 +162,14 @@ func (m *Manager) Tunnel(ctx context.Context, action string, r TunnelRequest) (a
 		return nil, errors.New("tunnel limit 16 per session")
 	}
 	s.mu.Unlock()
-	if tunnelCount.Add(1) > 64 {
-		tunnelCount.Add(-1)
+	if m.tunnelCount.Add(1) > 64 {
+		m.tunnelCount.Add(-1)
 		return nil, errors.New("global tunnel limit 64")
 	}
 	reserved := true
 	defer func() {
 		if reserved {
-			tunnelCount.Add(-1)
+			m.tunnelCount.Add(-1)
 		}
 	}()
 	address := net.JoinHostPort(r.BindHost, strconv.Itoa(r.BindPort))
@@ -149,7 +183,7 @@ func (m *Manager) Tunnel(ctx context.Context, action string, r TunnelRequest) (a
 		return nil, e
 	}
 	reserved = false
-	t := &Tunnel{listener: l, connections: map[net.Conn]bool{}, done: make(chan struct{}), transport: c}
+	t := &Tunnel{listener: l, connections: map[net.Conn]bool{}, done: make(chan struct{}), transport: c, counter: &m.tunnelCount}
 	s.mu.Lock()
 	if s.tunnels == nil {
 		s.tunnels = map[string]*Tunnel{}
@@ -158,8 +192,6 @@ func (m *Manager) Tunnel(ctx context.Context, action string, r TunnelRequest) (a
 	id := fmt.Sprintf("%s-tunnel%d", s.id, s.nextTunnel)
 	t.info = map[string]any{"session": s.id, "handle": id, "type": r.Type, "listen_address": l.Addr().String(), "target_host": r.TargetHost, "target_port": r.TargetPort}
 	s.tunnels[id] = t
-	s.mu.Unlock()
-	s.mu.Lock()
 	disconnected := s.done
 	s.mu.Unlock()
 	go func() {
@@ -175,18 +207,16 @@ func (m *Manager) Tunnel(ctx context.Context, action string, r TunnelRequest) (a
 			if err != nil {
 				return
 			}
-			t.mu.Lock()
-			full := len(t.connections) >= 64
-			t.mu.Unlock()
-			if full {
+			ok, full := t.acceptConn(a)
+			if !ok {
 				a.Close()
-				continue
-			}
-			if !t.track(a) {
+				if full {
+					continue
+				}
 				return
 			}
 			go func() {
-				defer t.forget(a)
+				defer t.releaseConn(a)
 				s.touch(1)
 				defer s.touch(-1)
 				stageTimer := time.AfterFunc(15*time.Second, func() { c.Close() })
@@ -231,16 +261,39 @@ func (m *Manager) Tunnel(ctx context.Context, action string, r TunnelRequest) (a
 				// Bound stalled copies, retaining TCP/SSH half-close semantics.
 				copySide := func(dst, src net.Conn) {
 					buf := make([]byte, 32768)
+					_, srcTCP := src.(*net.TCPConn)
+					_, dstTCP := dst.(*net.TCPConn)
+					var timer *time.Timer
+					armAbort := func(d time.Duration) {
+						if timer == nil {
+							timer = time.AfterFunc(d, func() { c.Close() })
+						} else {
+							timer.Reset(d)
+						}
+					}
+					defer func() {
+						if timer != nil {
+							timer.Stop()
+						}
+					}()
 					for {
-						readTimer := time.AfterFunc(2*time.Hour, func() { c.Close() })
 						src.SetReadDeadline(time.Now().Add(2 * time.Hour))
+						if !srcTCP {
+							armAbort(2 * time.Hour)
+						}
 						n, err := src.Read(buf)
-						readTimer.Stop()
+						if !srcTCP && timer != nil {
+							timer.Stop()
+						}
 						if n > 0 {
 							dst.SetWriteDeadline(time.Now().Add(15 * time.Second))
-							abortWrite := time.AfterFunc(15*time.Second, func() { c.Close() })
+							if !dstTCP {
+								armAbort(15 * time.Second)
+							}
 							written, werr := dst.Write(buf[:n])
-							abortWrite.Stop()
+							if !dstTCP && timer != nil {
+								timer.Stop()
+							}
 							if werr != nil || written != n {
 								break
 							}

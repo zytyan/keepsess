@@ -4,7 +4,7 @@ const searchElements=id=>document.getElementById(id);
 let searchInputTimer=null,searchDraft=null;
 const searchResultHeight=()=>Math.ceil(92*preferences.uiFontSize/14);
 const literalRegex=(text,sensitive)=>new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),sensitive?'gu':'giu');
-function matchSummary(text,query,sensitive){if(!query)return {count:0,first:0};const re=literalRegex(query,sensitive);let count=0,first=0;for(const m of text.matchAll(re)){if(!count)first=m.index;count++;}return {count,first};}
+function matchSummary(text,query,sensitive,re=null){if(!query)return {count:0,first:0};const regex=re||literalRegex(query,sensitive);regex.lastIndex=0;let count=0,first=0;for(const m of text.matchAll(regex)){if(!count)first=m.index;count++;}return {count,first};}
 function searchOptionsKey(){return JSON.stringify([preferences.search.query,preferences.search.caseSensitive,preferences.search.only,preferences.search.before,preferences.search.after,preferences.filter]);}
 function openSearch(open=true,text,task){
  clearTimeout(searchInputTimer);if(searchDraft!==null&&text===undefined)applySearchForm();searchDraft=null;
@@ -49,24 +49,24 @@ class TerminalQuery {
  *rawRows(anchor){
   const b=this.term.buffer.active;let bytes=0;
   for(let end=b.length-1;end>=0;){let start=end;while(start>0&&b.getLine(start)?.isWrapped)start--;
-   const fragments=[];let text='',first=start;
+   const fragments=[];let text='',textBytes=0,first=start;
    for(let y=start;y<=end;y++){
-    const part=b.getLine(y)?.translateToString(true)||'';
-    if(transcriptEncoder.encode(text).length+transcriptEncoder.encode(part).length>16384&&text){fragments.push({start:first,end:y-1,text});first=y;text='';}
-    text+=part;
+    const part=b.getLine(y)?.translateToString(true)||'',partBytes=transcriptEncoder.encode(part).length;
+    if(textBytes+partBytes>16384&&text){fragments.push({start:first,end:y-1,text,bytes:textBytes});first=y;text='';textBytes=0;}
+    text+=part;textBytes+=partBytes;
    }
-   fragments.push({start:first,end,text});
-   for(let i=fragments.length-1;i>=0;i--){const f=fragments[i],n=transcriptEncoder.encode(f.text).length;bytes+=n;if(bytes>32*1024*1024)return;
+   fragments.push({start:first,end,text,bytes:textBytes});
+   for(let i=fragments.length-1;i>=0;i--){const f=fragments[i];bytes+=f.bytes;if(bytes>32*1024*1024)return;
     if(f.text)yield {id:'raw/'+f.start,order:f.start,startY:f.start,endY:f.end,plain:f.text,text:f.text,kind:'output',handle:typeof handle!=='undefined'?handle:'',source:'unknown',time:'',anchor,revision:this.revision,bufferType:b.type};
    }
    end=start-1;
   }
  }
- hardEligible(row){
+ hardEligible(row,excludeRe=null){
   const f=preferences.filter;if(!this.source)return true;
   if(!f.human&&row.origin==='human')return false;
   if(row.kind==='output'&&!f.streams.includes(row.source))return false;
-  if(f.exclude&&literalRegex(f.exclude,preferences.search.caseSensitive).test(row.plain))return false;
+  if(f.exclude){const re=excludeRe||literalRegex(f.exclude,preferences.search.caseSensitive);re.lastIndex=0;if(re.test(row.plain))return false;}
   return true;
  }
  async refresh(force=false){
@@ -86,13 +86,15 @@ class TerminalQuery {
    this.notice('输入文字查找');searchElements('search-range').textContent=this.source?'当前保留 '+this.source.rows.length+' 行'+(this.source.evicted?' · 较早内容已移出缓存':''):'仅搜索当前终端已加载的内容';this.renderResults();this.paintHighlights();return;
   }
   const rows=this.source?[...this.source.rows]:this.rawRows(anchor),eligible=[],results=[];let total=0,chunk=0,iterations=0;
+  const queryRe=q.query?literalRegex(q.query,q.caseSensitive):null;
+  const excludeRe=filter.exclude?literalRegex(filter.exclude,q.caseSensitive):null;
   const started=performance.now();this.notice('正在查找…');
   for(const row of rows){
    if(this.closed||version!==this.version){anchor?.marker?.dispose();return;}
    const plain=row.plain;chunk+=plain.length*2;
-   if(this.hardEligible(row)){
+   if(this.hardEligible(row,excludeRe)){
     eligible.push(row);
-    if(q.query&&(!this.source||!filter.sources.length||filter.sources.includes(row.handle))){const summary=matchSummary(plain,q.query,q.caseSensitive);if(summary.count){results.push({row,plain,...summary});total+=summary.count;}}
+    if(q.query&&(!this.source||!filter.sources.length||filter.sources.includes(row.handle))){const summary=matchSummary(plain,q.query,q.caseSensitive,queryRe);if(summary.count){results.push({row,plain,...summary});total+=summary.count;}}
    }
    if(++iterations>=200||chunk>=65536){iterations=0;chunk=0;await new Promise(resolve=>setTimeout(resolve,0));}
   }
@@ -183,8 +185,14 @@ class TerminalQuery {
   // a dense matching viewport cannot enter an endless dispose/render cycle.
   if(key===this.highlightKey)return;this.highlightKey=key;
   const removed=this.decorations.length>0;this.clearHighlights();if(!preferences.search.query||this.resultsVersion!==this.version){if(removed)this.term.refresh(0,this.term.rows-1);return;}
-  const bottom=b.baseY+b.cursorY,rows=new Map();
-  for(const result of this.results){const pos=this.rowPosition(result.row);if(!pos||pos.end<b.viewportY||pos.start>=b.viewportY+this.term.rows)continue;const map=this.cells(result.row,pos);for(const m of result.plain.matchAll(literalRegex(preferences.search.query,preferences.search.caseSensitive))){let start=m.index,end=m.index+m[0].length;while(start<end){const a=map.positions[start];if(!a)break;let last=start;while(last+1<end&&map.positions[last+1]?.y===a.y)last++;const z=map.positions[last];if(a.y>=b.viewportY&&a.y<b.viewportY+this.term.rows){let spans=rows.get(a.y);if(!spans){spans=[];rows.set(a.y,spans);}spans.push({x:a.x,end:z.x+z.width});}start=last+1;}}}
+  const bottom=b.baseY+b.cursorY,rows=new Map(),vpStart=b.viewportY,vpEnd=b.viewportY+this.term.rows;
+  const queryRe=literalRegex(preferences.search.query,preferences.search.caseSensitive);
+  let low=0;
+  if(!this.source||!this.source.windowed){
+   let high=this.results.length;
+   while(low<high){const mid=(low+high)>>1,pos=this.rowPosition(this.results[mid].row);if(!pos){low=0;break;}if(pos.end<vpStart)low=mid+1;else high=mid;}
+  }
+  for(let i=low;i<this.results.length;i++){const result=this.results[i],pos=this.rowPosition(result.row);if(!pos)continue;if(pos.start>=vpEnd)break;if(pos.end<vpStart)continue;const map=this.cells(result.row,pos);queryRe.lastIndex=0;for(const m of result.plain.matchAll(queryRe)){let start=m.index,end=m.index+m[0].length;while(start<end){const a=map.positions[start];if(!a)break;let last=start;while(last+1<end&&map.positions[last+1]?.y===a.y)last++;const z=map.positions[last];if(a.y>=vpStart&&a.y<vpEnd){let spans=rows.get(a.y);if(!spans){spans=[];rows.set(a.y,spans);}spans.push({x:a.x,end:z.x+z.width});}start=last+1;}}}
   for(const [y,spans] of rows){spans.sort((a,b)=>a.x-b.x);const merged=[];for(const span of spans){const last=merged.at(-1);if(last&&span.x<=last.end)last.end=Math.max(last.end,span.end);else merged.push({...span});}
    const marker=this.term.registerMarker(y-bottom);if(!marker)continue;for(const span of merged){const decoration=this.term.registerDecoration({marker,x:span.x,width:span.end-span.x,backgroundColor:document.documentElement.dataset.theme==='light'?'#fde68a':'#6b4f15',layer:'bottom'});this.decorations.push({marker,decoration});}
   }
@@ -196,7 +204,7 @@ searchElements('terminal-search').addEventListener('submit',event=>{event.preven
 searchElements('search-text').addEventListener('input',()=>{searchDraft=searchElements('search-text').value;clearTimeout(searchInputTimer);searchInputTimer=setTimeout(applySearchForm,180);});
 for(const id of ['search-case','search-only','search-before','search-after','filter-sources'])searchElements(id).addEventListener('change',()=>applySearchForm());
 searchElements('search-prev').onclick=()=>{clearTimeout(searchInputTimer);applySearchForm();terminalQuery?.navigate(-1);};
-searchElements('search-clear').onclick=()=>{clearTimeout(searchInputTimer);searchDraft=null;persist({search:{...preferences.search,query:''}});terminalSearch?.clearDecorations();terminal?.clearSelection();};
+searchElements('search-clear').onclick=()=>{clearTimeout(searchInputTimer);searchDraft=null;persist({search:{...preferences.search,query:''}});terminal?.clearSelection();};
 searchElements('task-scope-clear').onclick=()=>{for(const option of searchElements('filter-sources').options)option.selected=false;applySearchForm();};
 searchElements('search-close').onclick=()=>openSearch(false);
 searchElements('search-results').addEventListener('scroll',()=>terminalQuery?.renderResults());

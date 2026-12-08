@@ -4,11 +4,13 @@ package web
 
 import (
 	"compress/flate"
+	"compress/gzip"
 	"context"
 	"embed"
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"mime"
 	"net"
 	"net/http"
 	"net/netip"
@@ -195,9 +197,12 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			http.Error(w, "unrecognized Host; use an IP/localhost address or configure web.public_url in ~/.keepsess.toml for a DNS name", 403)
 			return
 		}
-		if jsonWrite && (r.Header.Get("Origin") == "" || r.Header.Get("Content-Type") != "application/json") {
-			http.Error(w, "same-origin JSON required", 403)
-			return
+		if jsonWrite {
+			mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if r.Header.Get("Origin") == "" || err != nil || mediaType != "application/json" {
+				http.Error(w, "same-origin JSON required", 403)
+				return
+			}
 		}
 		if origin := r.Header.Get("Origin"); origin != "" && !s.originOK(r, origin) {
 			http.Error(w, "cross-origin request denied", 403)
@@ -291,9 +296,14 @@ func respond(w http.ResponseWriter, v any) {
 }
 func fail(w http.ResponseWriter, e error) { http.Error(w, e.Error(), http.StatusBadRequest) }
 func (s *Server) instances(w http.ResponseWriter, r *http.Request) {
-	v, e := s.Store.Instances()
+	var (
+		v []history.Instance
+		e error
+	)
 	if s.registry != nil {
 		v, e = s.registry.Instances()
+	} else {
+		v, e = s.Store.Instances()
 	}
 	if e != nil {
 		fail(w, e)
@@ -427,9 +437,15 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 	s.wg.Add(1)
 	s.clientsMu.Unlock()
 	defer func() { _ = c.Close(); s.clientsMu.Lock(); delete(s.clients, c); s.clientsMu.Unlock(); s.wg.Done() }()
-	session := r.URL.Query().Get("session")
+	query := r.URL.Query()
+	session := query.Get("session")
 	if session == "" {
 		return
+	}
+	handleVals, hasHandle := query["handle"]
+	handleFilter := ""
+	if hasHandle && len(handleVals) > 0 {
+		handleFilter = handleVals[0]
 	}
 	c.SetReadLimit(2 << 20)
 	_ = c.SetReadDeadline(time.Now().Add(45 * time.Second))
@@ -513,14 +529,27 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	checkpoint := after
+	lastSentSeq := after
+	var lastFlush time.Time
+	livePhase := false
 	flush := func() error {
-		if err := batch.flush(); err != nil {
-			return err
+		batchSeq := batch.event.Seq
+		if batch.event.Kind != "" {
+			if err := batch.flush(); err != nil {
+				return err
+			}
+			if batchSeq > lastSentSeq {
+				lastSentSeq = batchSeq
+			}
+			lastFlush = time.Now()
 		}
-		if binaryMode && after > checkpoint {
+		if binaryMode && after > checkpoint && after > lastSentSeq {
 			if err := write(map[string]any{"type": "checkpoint", "seq": after}); err != nil {
 				return err
 			}
+			checkpoint = after
+			lastSentSeq = after
+		} else if after > checkpoint {
 			checkpoint = after
 		}
 		return nil
@@ -537,16 +566,24 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 			if e.Session != session {
 				return nil
 			}
-			if h, ok := r.URL.Query()["handle"]; binaryMode && ok && e.Handle != h[0] {
+			if binaryMode && hasHandle && e.Handle != handleFilter {
 				return nil
 			}
 		}
 		if binaryMode && e.Kind == "output" {
-			return batch.add(e)
+			wasEmpty := batch.event.Kind == ""
+			if err := batch.add(e); err != nil {
+				return err
+			}
+			if livePhase && wasEmpty && (lastFlush.IsZero() || time.Since(lastFlush) >= 20*time.Millisecond) {
+				return flush()
+			}
+			return nil
 		}
 		if err := batch.flush(); err != nil {
 			return err
 		}
+		lastSentSeq = e.Seq
 		return write(map[string]any{"type": "event", "event": e})
 	}
 	// Subscribe before replay. Pending records cover the append queue; duplicates
@@ -577,6 +614,10 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if flush() != nil {
+		return
+	}
+	livePhase = true
 	tick := time.NewTicker(15 * time.Second)
 	defer tick.Stop()
 	for {
@@ -684,6 +725,21 @@ func operateManager(parent context.Context, manager Manager, req request) (core.
 }
 func addressInUse(err error) bool { return isAddressInUse(err) }
 
+type gzipResponseWriter struct {
+	http.ResponseWriter
+	gz *gzip.Writer
+}
+
+func (g *gzipResponseWriter) WriteHeader(code int) {
+	g.Header().Del("Content-Length")
+	g.ResponseWriter.WriteHeader(code)
+}
+
+func (g *gzipResponseWriter) Write(p []byte) (int, error) {
+	g.Header().Del("Content-Length")
+	return g.gz.Write(p)
+}
+
 // Only fingerprinted, embedded font bytes are immutable. History and UI code
 // remain no-store so an upgrade cannot run stale protocol code.
 func fontCache(next http.Handler) http.Handler {
@@ -697,6 +753,18 @@ func fontCache(next http.Handler) http.Handler {
 				w.WriteHeader(http.StatusNotModified)
 				return
 			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		ext := path.Ext(r.URL.Path)
+		if acceptsGzip(r.Header.Get("Accept-Encoding")) && (r.URL.Path == "" || r.URL.Path == "/" || ext == ".js" || ext == ".css" || ext == ".html") {
+			w.Header().Set("Content-Encoding", "gzip")
+			w.Header().Set("Vary", "Accept-Encoding")
+			w.Header().Del("Content-Length")
+			gz, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
+			defer gz.Close()
+			next.ServeHTTP(&gzipResponseWriter{ResponseWriter: w, gz: gz}, r)
+			return
 		}
 		next.ServeHTTP(w, r)
 	})

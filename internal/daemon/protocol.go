@@ -20,7 +20,15 @@ func supports(caps []string, kind string) bool {
 	return false
 }
 func writeMessage(c *websocket.Conn, m message) error {
-	w := &wire.Envelope{Type: m.Type, Protocol: uint32(m.Protocol), Instance: m.Instance, Pid: int64(m.PID), Id: m.ID, Kind: m.Kind, Request: encodeRequest(m.Request), History: encodeHistory(m.History), Result: encodeResult(m.Result), Error: m.Error, Capabilities: m.Capabilities}
+	w := &wire.Envelope{Type: m.Type, Protocol: uint32(m.Protocol), Instance: m.Instance, Pid: int64(m.PID), Id: m.ID, Kind: m.Kind, Error: m.Error, Capabilities: m.Capabilities}
+	switch m.Type {
+	case "operation":
+		w.Request = encodeRequest(m.Request)
+	case "register", "heartbeat":
+		w.History = encodeHistory(m.History)
+	case "result":
+		w.Result = encodeResult(m.Result)
+	}
 	if m.Event != nil {
 		w.Event = encodeEvent(*m.Event)
 	}

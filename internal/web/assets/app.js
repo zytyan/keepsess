@@ -14,8 +14,12 @@ const taskDecoders=new Map(),historyViews=new TranscriptCache();
 function historyViewKey(){return JSON.stringify([serverID,instance,selected]);}
 function advanceCursor(seq){cursor=Math.max(cursor,seq);if(streamView)streamView.cursor=Math.max(streamView.cursor,cursor);}
 function writeStreamChunk(view,text,time=''){
- const write=()=>new Promise(resolve=>{view.term._core._inputHandler._keepsessReceiveTime=outputTime(time);view.term.write(text,()=>{view.times.paint();resolve();});});
- view.pending=view.pending.then(write,write);return view.pending;
+ if(!text)return view.pending;
+ const wb=view.term._core._writeBuffer;
+ wb._onKeepsessTime=t=>{view.term._core._inputHandler._keepsessReceiveTime=t;};
+ wb._nextKeepsessTime=outputTime(time);
+ const p=new Promise(resolve=>{view.term.write(text,()=>{view.times.paint();resolve();});});
+ view.pending=p;return p;
 }
 function stashStreamView(){
  const view=streamView;if(!view||view.key!==historyViewKey())return;
@@ -192,7 +196,7 @@ function restoreStreamView(view){
  localEcho?.dispose();terminal?.dispose();terminalEvents.abort();
  terminal=view.term;localEcho=view.echo;streamView=view;transcript=null;
  $('terminal').replaceChildren(view.nodes);syncStreamViewport(terminal,view.viewport);taskDecoders.clear();for(const [key,entry]of view.decoders)taskDecoders.set(key,entry);
- terminalSearch=view.search;terminalQuery=new TerminalQuery(terminal,terminalSearch);terminal.keepsessQuery=terminalQuery;
+ terminalQuery=new TerminalQuery(terminal);terminal.keepsessQuery=terminalQuery;
  cursor=view.cursor;terminal.options.disableStdin=true;terminal.keepsessReplaying=true;
  bindTerminalScrollEvents(terminal);view.times.paint();
 }
@@ -217,10 +221,12 @@ function createTerminal() {
   }
   inputQueue += data;
   if ($('echo').checked) localEcho.add(data);
-  clearTimeout(inputTimer); inputTimer=setTimeout(flushInput,10);
+  clearTimeout(inputTimer);
+  if(!operationPending&&inputQueue===data)flushInput();
+  else inputTimer=setTimeout(flushInput,10);
  };
  attachTerminalInput(terminal,queueInput);
- if(sessions.get(selected)?.mode==='stream')streamView={kind:'stream',key:historyViewKey(),term:terminal,echo:localEcho,search:terminalSearch,cursor:0,pending:Promise.resolve(),times:new StreamTimes(terminal)};
+ if(sessions.get(selected)?.mode==='stream')streamView={kind:'stream',key:historyViewKey(),term:terminal,echo:localEcho,cursor:0,pending:Promise.resolve(),times:new StreamTimes(terminal)};
 
  updateControls();
 }
@@ -254,8 +260,44 @@ function trackDecoderTime(entry,raw,time){
  }
  entry.pendingBytes=pending;
 }
+function enqueueStreamOutput(e){
+ const raw=outputBytes(e.data);if(raw.length)localEcho?.clear();
+ const key=(e.handle||'')+'/'+(e.source||'unknown'),old=taskDecoders.get(key);let entry=old,prefix='';
+ if(!entry||entry.epoch!==e.epoch||entry.encoding!==e.encoding){
+  if(entry)prefix=entry.decoder.decode();
+  let d;try{d=new TextDecoder(e.encoding==='shift-jis'?'shift_jis':e.encoding||'utf-8');}catch(_){d=new TextDecoder();}
+  entry={decoder:d,epoch:e.epoch,encoding:e.encoding};taskDecoders.set(key,entry);
+ }
+ const firstTime=entry.pendingTime||e.time;trackDecoderTime(entry,raw,e.time);const decoded=entry.decoder.decode(raw,{stream:true});
+ const text=prefix+decoded;
+ advanceCursor(e.seq);
+ if(text)writeStreamChunk(streamView,text,firstTime);
+}
 async function applyTransport(message,gen,live=false){
- for(const event of outputEvents(message)){if(gen!==generation)return;if(event.seq>cursor)await apply(event,gen,live);}
+ const events=outputEvents(message);
+ if(streamView&&!replaying&&live){
+  const owned=terminal,follow=atTail(owned),version=scrollVersion;let queued=false;
+  for(const event of events){
+   if(gen!==generation)return;
+   if(event.seq<=cursor)continue;
+   if(event.kind==='output'&&event.data&&event.session===selected&&(event.handle||'')===handle){
+    remember(event);enqueueStreamOutput(event);queued=true;
+   }else{
+    await apply(event,gen,live);
+   }
+  }
+  if(queued&&gen===generation&&owned===terminal){
+   await new Promise(resolve=>{
+    let done=false;
+    const finish=(rendered=false)=>{if(done)return;done=true;renderWaiters.delete(cancel);if(rendered&&gen===generation&&owned===terminal&&follow&&version===scrollVersion)owned.scrollToBottom();resolve();};
+    const cancel=()=>finish();renderWaiters.add(cancel);
+    streamView.pending.then(()=>finish(true));
+   });
+   if(backspaceObservation&&gen===generation&&!backspaceStillUnmoved(backspaceObservation))clearBackspaceObservation();
+  }
+  return;
+ }
+ for(const event of events){if(gen!==generation)return;if(event.seq>cursor)await apply(event,gen,live);}
  if(gen===generation&&transcript&&!replaying)await transcript.flush();
 }
 async function apply(e, gen, live=false) {
@@ -423,7 +465,9 @@ async function refreshInstanceList(){
  if(pageQuery.get('instance')&&instanceItems.some(i=>i.id===pageQuery.get('instance'))){instance=pageQuery.get('instance');current=activeInstances.has(instance)?instance:'';renderInstanceChoices();}
  if(instance){await loadCatalog();const target=pageQuery.get('instance')===instance&&pageQuery.get('session')?pageQuery.get('session'):firstSession();if(target&&sessions.has(target)){await selectSession(target,humanPage?pageQuery.get('handle'):'');}else if(humanPage)warn('目标会话不存在或实例已变化；请返回观察页选择。');}
  if(!selected)$('connection').textContent='等待会话';
- setInterval(async()=>{try{await refreshInstances();if(!humanPage&&!selected&&instance){await loadCatalog();if(firstSession())await selectSession(firstSession());}}catch(e){status('共享 Web 暂不可达；输入结果未知，不会重发。');}},2000);
+ const pollInstances=async()=>{if(document.hidden)return;try{await refreshInstances();if(!humanPage&&!selected&&instance){await loadCatalog();if(firstSession())await selectSession(firstSession());}}catch(e){status('共享 Web 暂不可达；输入结果未知，不会重发。');}};
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollInstances();});
+ setInterval(pollInstances,2000);
 })().catch(e=>warn(e.message));
 
 let namingInstance='';

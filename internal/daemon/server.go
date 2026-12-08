@@ -299,6 +299,19 @@ func (h *host) agent(w http.ResponseWriter, r *http.Request) {
 	if err = p.write(p.ctx, message{Type: "registered", Protocol: protocol, Capabilities: capabilities}); err != nil {
 		return
 	}
+	heartbeats := make(chan struct{}, 1)
+	go func() {
+		for {
+			select {
+			case <-p.ctx.Done():
+				return
+			case <-heartbeats:
+				if err := p.write(p.ctx, message{Type: "heartbeat"}); err != nil && !errors.Is(err, errNotSubmitted) {
+					return
+				}
+			}
+		}
+	}()
 	for {
 		_ = c.SetReadDeadline(time.Now().Add(15 * time.Second))
 		kind, data, err := c.ReadMessage()
@@ -319,8 +332,9 @@ func (h *host) agent(w http.ResponseWriter, r *http.Request) {
 			}
 		case "heartbeat":
 			view.Update(msg.History)
-			if p.write(p.ctx, message{Type: "heartbeat"}) != nil {
-				return
+			select {
+			case heartbeats <- struct{}{}:
+			default:
 			}
 		case "result":
 			p.mu.Lock()

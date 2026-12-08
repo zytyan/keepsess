@@ -27,7 +27,8 @@ func cleanANSI(d decodedWindow, strip, final bool) (string, []int, []ansiRemoval
 		return d.text, d.bounds, nil
 	}
 	var out strings.Builder
-	bounds := []int{0}
+	out.Grow(len(d.text))
+	bounds := make([]int, 1, len(d.text)+1)
 	var stripped []ansiRemoval
 	for i := 0; i < len(d.text); {
 		if d.text[i] == 27 {
@@ -40,9 +41,16 @@ func cleanANSI(d decodedWindow, strip, final bool) (string, []int, []ansiRemoval
 			i = end
 			continue
 		}
-		out.WriteByte(d.text[i])
-		i++
-		bounds = append(bounds, d.bounds[i])
+		next := strings.IndexByte(d.text[i:], 27)
+		if next < 0 {
+			out.WriteString(d.text[i:])
+			bounds = append(bounds, d.bounds[i+1:]...)
+			break
+		}
+		end := i + next
+		out.WriteString(d.text[i:end])
+		bounds = append(bounds, d.bounds[i+1:end+1]...)
+		i = end
 	}
 	return out.String(), bounds, stripped
 }
@@ -81,8 +89,6 @@ func ansiEnd(s string, start int) (int, bool) {
 }
 
 func projectOutput(d decodedWindow, c Config, final, ansiFinal bool) outputView {
-	text, bounds, stripped := cleanANSI(d, c.StripANSI, ansiFinal)
-	v := outputView{decodedWindow: decodedWindow{bounds: []int{bounds[0]}, consumed: bounds[0], err: d.err}}
 	var include, exclude *regexp.Regexp
 	if c.IncludePattern != "" {
 		include = regexp.MustCompile(c.IncludePattern)
@@ -90,6 +96,12 @@ func projectOutput(d decodedWindow, c Config, final, ansiFinal bool) outputView 
 	if c.ExcludePattern != "" {
 		exclude = regexp.MustCompile(c.ExcludePattern)
 	}
+	return projectOutputWithRegex(d, c, include, exclude, final, ansiFinal)
+}
+
+func projectOutputWithRegex(d decodedWindow, c Config, include, exclude *regexp.Regexp, final, ansiFinal bool) outputView {
+	text, bounds, stripped := cleanANSI(d, c.StripANSI, ansiFinal)
+	v := outputView{decodedWindow: decodedWindow{bounds: []int{bounds[0]}, consumed: bounds[0], err: d.err}}
 	filtered := include != nil || exclude != nil
 	var out strings.Builder
 	for pos := 0; pos < len(text); {

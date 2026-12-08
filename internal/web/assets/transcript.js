@@ -62,10 +62,10 @@ class SourceTranscript {
     const row={id:this.nextID++,key,handle:e.handle||e.session,source:this.source(e),kind,origin:e.origin||tasks.get(e.handle)?.origin,command:e.command||tasks.get(e.handle)?.command||'',time:'',text:'',plain:'',style,bytes:0,complete:false,newline:false,seq:e.seq};
     this.rows.push(row);this.active=row;if(kind==='command'&&!this.commands.has(row.handle))this.commands.set(row.handle,row.id);
    }
-   const row=this.active,added=transcriptEncoder.encode(part).length;
-   if(!row.time&&(transcriptPlain(part)||lf))row.time=outputTime(first?e.first_time||e.time:e.time);
-   row.text+=part;row.plain=transcriptPlain(row.text);row.bytes+=added;this.bytes+=added;style=nextANSIStyle(style,part);
-   if(transcriptPlain(part)||lf)first=false;
+   const row=this.active,added=transcriptEncoder.encode(part).length,plainPart=transcriptPlain(part);
+   if(!row.time&&(plainPart||lf))row.time=outputTime(first?e.first_time||e.time:e.time);
+   row.text+=part;row.plain+=plainPart;row.bytes+=added;this.bytes+=added;style=nextANSIStyle(style,part);
+   if(plainPart||lf)first=false;
    safe=safe.slice(n+(lf?1:0));
    if(lf||row.bytes>=16384){row.complete=true;row.newline=lf;this.active=null;}
    if(!n&&!lf)break;
@@ -129,16 +129,22 @@ class SourceTranscript {
   const visible=[],cont=(row,other)=>row&&other&&(row.id===other.id||['command','output'].includes(row.kind)&&['command','output'].includes(other.kind)&&row.handle&&row.handle===other.handle&&Math.abs(other.id-row.id)===1);
   for(let y=b.viewportY;y<Math.min(b.length,b.viewportY+this.term.rows);y++){const row=this.spanAt(y);if(row)visible.push({row,y,start:!cont(row,this.spanAt(y-1)),end:!cont(row,this.spanAt(y+1))});}
   const key=JSON.stringify([b.viewportY,this.term.rows,h,expanded,document.documentElement.dataset.theme,window.devicePixelRatio,visible.map(v=>[v.row.id,v.row.time,v.start,v.end])]);if(key===this.paintKey)return;this.paintKey=key;
-  const fragment=document.createDocumentFragment(),canvas=document.createElement('canvas'),dpr=window.devicePixelRatio||1,height=h*this.term.rows;canvas.className='source-canvas';canvas.width=Math.ceil(8*dpr);canvas.height=Math.ceil(height*dpr);canvas.style.height=height+'px';fragment.append(canvas);const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
+  let canvas=host.querySelector('canvas.source-canvas');const dpr=window.devicePixelRatio||1,height=h*this.term.rows,cw=Math.ceil(8*dpr),ch=Math.ceil(height*dpr);
+  if(!canvas){canvas=document.createElement('canvas');canvas.className='source-canvas';}
+  if(canvas.width!==cw)canvas.width=cw;if(canvas.height!==ch)canvas.height=ch;canvas.style.height=height+'px';
+  const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,8,height);
   // Draw whole connected runs on the same pixel grid as xterm, including wraps.
   for(let i=0;i<visible.length;){const first=visible[i];let last=first,j=i+1;while(j<visible.length&&!last.end&&!visible[j].start&&visible[j].y===last.y+1)last=visible[j++];const top=(first.y-b.viewportY)*h+(first.start?2:0),bottom=(last.y-b.viewportY+1)*h-(last.end?2:0);ctx.fillStyle=first.row.kind==='gap'?getComputedStyle(host).color:taskColor(first.row.handle||'unknown');ctx.beginPath();ctx.roundRect(1,top,5,Math.max(0,bottom-top),[first.start?2.5:0,first.start?2.5:0,last.end?2.5:0,last.end?2.5:0]);ctx.fill();i=j;}
-  if(expanded)for(const {row,y} of visible){
-   const item=document.createElement('div');item.className='source-row';item.style.top=((y-b.viewportY)*h)+'px';item.style.height=h+'px';item.dataset.row=String(row.id);item.dataset.stream=row.source;item.dataset.kind=row.kind;
-   const clock=document.createElement('span');clock.className='source-time';clock.textContent=row.kind==='gap'?'—':outputClock(row.time);
-   const source=document.createElement('span');source.className='source-label';source.textContent=row.kind==='gap'?'省略':(row.origin==='human'?'交互 '+row.handle:row.handle)+' · '+(row.kind==='command'?'cmd':row.kind==='status'?'状态':{stdout:'out',stderr:'err',mixed:'混合',unknown:'未知'}[row.source]||row.kind);
-   item.append(clock,source);item.title=(row.time?new Date(row.time).toLocaleString()+'\n':'时间未知\n')+(row.handle||'')+' / '+row.source+(row.command?'\n'+row.command:'');fragment.append(item);
-  }
-  host.replaceChildren(fragment);
+  if(expanded){
+   const fragment=document.createDocumentFragment();fragment.append(canvas);
+   for(const {row,y} of visible){
+    const item=document.createElement('div');item.className='source-row';item.style.top=((y-b.viewportY)*h)+'px';item.style.height=h+'px';item.dataset.row=String(row.id);item.dataset.stream=row.source;item.dataset.kind=row.kind;
+    const clock=document.createElement('span');clock.className='source-time';clock.textContent=row.kind==='gap'?'—':outputClock(row.time);
+    const source=document.createElement('span');source.className='source-label';source.textContent=row.kind==='gap'?'省略':(row.origin==='human'?'交互 '+row.handle:row.handle)+' · '+(row.kind==='command'?'cmd':row.kind==='status'?'状态':{stdout:'out',stderr:'err',mixed:'混合',unknown:'未知'}[row.source]||row.kind);
+    item.append(clock,source);item.title=(row.time?new Date(row.time).toLocaleString()+'\n':'时间未知\n')+(row.handle||'')+' / '+row.source+(row.command?'\n'+row.command:'');fragment.append(item);
+   }
+   host.replaceChildren(fragment);
+  }else if(host.childNodes.length!==1||host.firstChild!==canvas){host.replaceChildren(canvas);}
  }
 
  selectionWithSources(){const p=this.term.getSelectionPosition();if(!p)return '';const b=this.term.buffer.active,out=[];for(let y=p.start.y;y<=p.end.y;y++){const text=b.getLine(y)?.translateToString(true,y===p.start.y?p.start.x:0,y===p.end.y?p.end.x:undefined)||'';if(y===p.end.y&&!text)continue;const r=this.spanAt(y);out.push((r?'['+outputClock(r.time)+' '+r.handle+' / '+r.source+'] ':'')+text);}return out.join('\n');}
@@ -186,7 +192,7 @@ class SourceTranscript {
 // Keep the actual stream parser and its buffer lines; never project terminal data.
 class StreamTimes {
  constructor(term){
-  this.term=term;this.frame=0;this.closed=false;
+  this.term=term;this.frame=0;this.closed=false;this.paintKey='';
   this.events=[term.onRender(()=>this.paint()),term.onScroll(()=>this.paint()),term.onResize(()=>this.paint())];
   term.register({dispose:()=>{this.closed=true;cancelAnimationFrame(this.frame);for(const e of this.events)e.dispose();}});
  }
@@ -196,15 +202,31 @@ class StreamTimes {
   const host=document.getElementById('source-gutter'),expanded=preferences.gutterExpanded,term=this.term;
   host.classList.add('time-only');host.classList.toggle('expanded',expanded);host.setAttribute('aria-expanded',String(expanded));host.setAttribute('aria-label',expanded?'收起接收时间':'展开接收时间');document.getElementById('gutter-toggle').setAttribute('aria-expanded',String(expanded));
   const screen=term.element?.querySelector('.xterm-screen');if(!screen)return;
-  const b=term.buffer.active,lines=term._core._bufferService.buffer.lines,h=screen.getBoundingClientRect().height/term.rows;
-  const fragment=document.createDocumentFragment(),canvas=document.createElement('canvas'),dpr=window.devicePixelRatio||1;
-  canvas.className='source-canvas';canvas.width=Math.ceil(8*dpr);canvas.height=Math.ceil(h*term.rows*dpr);canvas.style.height=h*term.rows+'px';fragment.append(canvas);
-  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);ctx.fillStyle=taskColor('stream');
+  const b=term.buffer.active,lines=term._core._bufferService.buffer.lines,heightPx=screen.clientHeight,h=heightPx/term.rows;
+  if(!h)return;
+  const visible=[];
   for(let y=b.viewportY;y<Math.min(b.length,b.viewportY+term.rows);y++){
-   const line=b.getLine(y),time=outputTime(lines.get(y)?._keepsessReceiveTime);if(!time&&!line?.translateToString(true))continue;
-   const top=(y-b.viewportY)*h;ctx.fillRect(1,top,5,h);
-   if(expanded){const item=document.createElement('div');item.className='source-row';item.style.top=top+'px';item.style.height=h+'px';const clock=document.createElement('span');clock.className='source-time';clock.textContent=outputClock(time);item.append(clock);item.title=(time?new Date(time).toString():'时间未知')+'\n时间为 keepsess 接收时间';fragment.append(item);}
+   const time=outputTime(lines.get(y)?._keepsessReceiveTime);
+   if(!time&&!b.getLine(y)?.translateToString(true))continue;
+   visible.push({y,time});
   }
-  host.replaceChildren(fragment);
+  const dpr=window.devicePixelRatio||1,theme=document.documentElement.dataset.theme||'';
+  const key=b.viewportY+'|'+term.rows+'|'+heightPx+'|'+expanded+'|'+theme+'|'+dpr+'|'+visible.map(v=>v.y+':'+v.time).join(',');
+  if(key===this.paintKey&&host.firstChild)return;this.paintKey=key;
+  let canvas=host.querySelector('canvas.source-canvas');
+  const cw=Math.ceil(8*dpr),ch=Math.ceil(h*term.rows*dpr);
+  if(!canvas){canvas=document.createElement('canvas');canvas.className='source-canvas';}
+  if(canvas.width!==cw)canvas.width=cw;if(canvas.height!==ch)canvas.height=ch;canvas.style.height=h*term.rows+'px';
+  const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,8,h*term.rows);ctx.fillStyle=taskColor('stream');
+  for(const {y} of visible){ctx.fillRect(1,(y-b.viewportY)*h,5,h);}
+  if(expanded){
+   const fragment=document.createDocumentFragment();fragment.append(canvas);
+   for(const {y,time} of visible){
+    const item=document.createElement('div');item.className='source-row';item.style.top=((y-b.viewportY)*h)+'px';item.style.height=h+'px';
+    const clock=document.createElement('span');clock.className='source-time';clock.textContent=outputClock(time);
+    item.append(clock);item.title=(time?new Date(time).toString():'时间未知')+'\n时间为 keepsess 接收时间';fragment.append(item);
+   }
+   host.replaceChildren(fragment);
+  }else if(host.childNodes.length!==1||host.firstChild!==canvas){host.replaceChildren(canvas);}
  }
 }

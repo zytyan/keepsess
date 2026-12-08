@@ -75,13 +75,16 @@ func (b *outputBatch) flush() error {
 	var frame []byte
 	var err error
 	if b.precise {
-		var payload []byte
-		payload, err = json.Marshal(struct {
+		var buf bytes.Buffer
+		buf.WriteByte(0)
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		err = enc.Encode(struct {
 			Type     string          `json:"type"`
 			Event    core.Event      `json:"event"`
 			Segments []outputSegment `json:"segments"`
 		}{"event", b.event, b.segments})
-		frame = append([]byte{0}, payload...)
+		frame = bytes.TrimSuffix(buf.Bytes(), []byte{'\n'})
 	} else {
 		frame, err = outputFrame(b.event)
 	}
@@ -165,6 +168,14 @@ func (s *Server) replay(w http.ResponseWriter, r *http.Request) {
 		body.Write(frame)
 		return nil
 	}
+	appendJSONFrame := func(payload []byte) error {
+		var size [4]byte
+		binary.BigEndian.PutUint32(size[:], uint32(1+len(payload)))
+		body.Write(size[:])
+		body.WriteByte(0)
+		body.Write(payload)
+		return nil
+	}
 	batch := outputBatch{precise: q.Get("format") == "binary-v2", emit: appendFrame}
 	state := history.State{}
 	end := time.Now().Add(5 * time.Second)
@@ -198,7 +209,7 @@ func (s *Server) replay(w http.ResponseWriter, r *http.Request) {
 					var frame []byte
 					frame, err = json.Marshal(map[string]any{"type": "event", "event": event})
 					if err == nil {
-						err = appendFrame(append([]byte{0}, frame...))
+						err = appendJSONFrame(frame)
 					}
 				}
 			}
@@ -220,7 +231,7 @@ done:
 		return
 	}
 	tail, _ := json.Marshal(map[string]any{"type": "replay_end", "next": after, "more": more, "history": state, "instance_id": s.Manager.InstanceID()})
-	_ = appendFrame(append([]byte{0}, tail...))
+	_ = appendJSONFrame(tail)
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Vary", "Accept-Encoding")
 	if acceptsGzip(r.Header.Get("Accept-Encoding")) {

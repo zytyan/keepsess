@@ -79,7 +79,7 @@ func (s *Session) discardTasksLocked() {
 	for _, t := range s.tasks {
 		t.out.mu.Lock()
 		t.out.disposed = true
-		t.out.buf = nil
+		t.out.clearBufLocked()
 		t.out.base, t.out.cursor = t.out.total, t.out.total
 		t.out.recordLocked("task", nil, "", "", nil)
 		t.out.mu.Unlock()
@@ -93,7 +93,7 @@ func (s *Session) pruneTasksLocked(now time.Time) {
 		t.out.mu.Lock()
 		if t.out.completed && t.out.active == 0 && now.Sub(t.finished) >= TaskRetention {
 			t.out.disposed = true
-			t.out.buf = nil
+			t.out.clearBufLocked()
 			t.out.recordLocked("task", nil, "", "", nil)
 			delete(s.tasks, handle)
 		}
@@ -106,7 +106,7 @@ func (s *Session) pruneTasksLocked(now time.Time) {
 func evictTaskLocked(s *Session, t *Task) {
 	t.out.mu.Lock()
 	t.out.disposed = true
-	t.out.buf = nil
+	t.out.clearBufLocked()
 	t.out.recordLocked("task", nil, "", "", nil)
 	delete(s.tasks, t.out.handle)
 	t.out.mu.Unlock()

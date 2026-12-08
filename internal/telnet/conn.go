@@ -5,9 +5,11 @@ package telnet
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"io"
 	"net"
+	"os"
 	"sync"
 	"time"
 )
@@ -68,21 +70,47 @@ func (c *Conn) Write(p []byte) (int, error) { return c.WriteWithTimeout(p, c.wri
 func (c *Conn) WriteWithTimeout(p []byte, timeout time.Duration) (int, error) {
 	// Keep memory bounded even for callers other than keepsess's input limiter.
 	consumed := 0
+	var deadline time.Time
+	if timeout > 0 {
+		deadline = time.Now().Add(timeout)
+	}
+	var encoded []byte
 	for len(p) > 0 {
 		size := len(p)
 		if size > 4096 {
 			size = 4096
 		}
 		chunk := p[:size]
-		encoded := make([]byte, 0, size*2)
-		for _, b := range chunk {
-			encoded = append(encoded, b)
-			if b == iac {
-				encoded = append(encoded, b)
+		rem := timeout
+		if !deadline.IsZero() {
+			rem = time.Until(deadline)
+			if rem <= 0 {
+				return consumed, os.ErrDeadlineExceeded
 			}
 		}
-		n, e := c.writeRawTimeout(encoded, timeout)
+		var out []byte
+		hasIAC := bytes.IndexByte(chunk, iac) >= 0
+		if !hasIAC {
+			out = chunk
+		} else {
+			if cap(encoded) < size*2 {
+				encoded = make([]byte, 0, size*2)
+			} else {
+				encoded = encoded[:0]
+			}
+			for _, b := range chunk {
+				encoded = append(encoded, b)
+				if b == iac {
+					encoded = append(encoded, b)
+				}
+			}
+			out = encoded
+		}
+		n, e := c.writeRawTimeout(out, rem)
 		if e != nil { // Report original bytes represented by completely written encodings.
+			if !hasIAC {
+				return consumed + n, e
+			}
 			for _, b := range chunk {
 				width := 1
 				if b == iac {

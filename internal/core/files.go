@@ -113,9 +113,17 @@ func (m *Manager) Transfer(ctx context.Context, put bool, r FileRequest) (map[st
 	result["backend"] = backend
 	var local *os.File
 	var temp string
+	var tempDir string
+	succeeded := false
+	defer func() {
+		if !succeeded && tempDir != "" {
+			_ = os.RemoveAll(tempDir)
+		}
+	}()
 	if put {
 		local, e = os.Open(r.Src)
 		if e == nil {
+			defer local.Close()
 			var st os.FileInfo
 			st, e = local.Stat()
 			if e == nil && !st.Mode().IsRegular() {
@@ -127,6 +135,7 @@ func (m *Manager) Transfer(ctx context.Context, put bool, r FileRequest) (map[st
 			var d string
 			d, e = os.MkdirTemp("", "keepsess-download-")
 			if e == nil {
+				tempDir = d
 				r.Dst = filepath.Join(d, filepath.Base(r.Src))
 				result["dst"] = r.Dst
 			}
@@ -145,6 +154,7 @@ func (m *Manager) Transfer(ctx context.Context, put bool, r FileRequest) (map[st
 		if e == nil {
 			local, e = os.CreateTemp(filepath.Dir(r.Dst), ".keepsess-*")
 			if e == nil {
+				defer local.Close()
 				temp = local.Name()
 				defer os.Remove(temp)
 			}
@@ -153,7 +163,6 @@ func (m *Manager) Transfer(ctx context.Context, put bool, r FileRequest) (map[st
 	if e != nil {
 		return nil, e
 	}
-	defer local.Close()
 	var n int64
 	finalDst := r.Dst
 	remoteTemp := ""
@@ -239,6 +248,7 @@ func (m *Manager) Transfer(ctx context.Context, put bool, r FileRequest) (map[st
 		result["warning"] = "Partial transfer or remote outcome may be unknown. Inspect list and explicitly reconnect if disconnected; do not automatically replay."
 		return result, nil
 	}
+	succeeded = true
 	result["complete"] = true
 	return result, nil
 }
