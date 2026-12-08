@@ -179,10 +179,19 @@ function bindTerminalScrollEvents(owned){
  terminalEvents.abort();terminalEvents=new AbortController();
  for(const event of ['wheel','touchmove','pointerdown','keydown'])$('terminal').addEventListener(event,()=>{if(owned===terminal)scrollVersion++;},{capture:true,passive:true,signal:terminalEvents.signal});
 }
+function syncStreamViewport(term, viewport){
+ if(!term||!viewport)return;
+ if(viewport.follow)term.scrollToBottom();
+ else term.scrollToLine(viewport.line);
+ const coreVP=term._core?.viewport;
+ if(coreVP){coreVP._lastScrollTop=-1;coreVP.syncScrollArea(true);}
+ const domVP=term.element?.querySelector('.xterm-viewport');
+ if(domVP&&viewport.follow)domVP.scrollTop=domVP.scrollHeight;
+}
 function restoreStreamView(view){
  localEcho?.dispose();terminal?.dispose();terminalEvents.abort();
  terminal=view.term;localEcho=view.echo;streamView=view;transcript=null;
- $('terminal').replaceChildren(view.nodes);taskDecoders.clear();for(const [key,entry]of view.decoders)taskDecoders.set(key,entry);
+ $('terminal').replaceChildren(view.nodes);syncStreamViewport(terminal,view.viewport);taskDecoders.clear();for(const [key,entry]of view.decoders)taskDecoders.set(key,entry);
  terminalSearch=view.search;terminalQuery=new TerminalQuery(terminal,terminalSearch);terminal.keepsessQuery=terminalQuery;
  cursor=view.cursor;terminal.options.disableStdin=true;terminal.keepsessReplaying=true;
  bindTerminalScrollEvents(terminal);view.times.paint();
@@ -294,7 +303,7 @@ async function selectSession(id, task, startAfter=0) {
   if(cached){
    if(cached.kind==='stream'){
     await cached.pending;if(gen!==generation)return;
-    fit();if(cached.viewport.follow)terminal.scrollToBottom();else terminal.scrollToLine(cached.viewport.line);
+    fit();syncStreamViewport(terminal,cached.viewport);
    }else{
     await transcript.flush();if(gen!==generation)return;
     await terminalQuery.refresh(true);if(gen!==generation)return;
@@ -318,7 +327,7 @@ async function selectSession(id, task, startAfter=0) {
   if(gen!==generation)return;
   if(instance!==current||!liveSession()){for(const [key,entry]of taskDecoders){const tail=entry.decoder.decode();if(transcript)await transcript.append(tail,{session:id,handle:key.split('/')[0],source:key.split('/')[1]});else await termWrite(tail,gen);}if(transcript){for(const t of sessionTasks())await transcript.finish(t.handle);}}
   if(gen!==generation)return;
-  await flushReplay(gen);if(gen!==generation)return;if(transcript)await transcript.flush();finishReplay();await terminalQuery?.refresh(true);if(gen!==generation)return;if(transcript)transcript.cacheReady=true;document.querySelector('.terminal-panel').classList.remove('replaying');$('loading').hidden=true;renderSidebar();renderTasks();
+  await flushReplay(gen);if(gen!==generation)return;if(transcript)await transcript.flush();finishReplay();if(!cached&&streamView)syncStreamViewport(terminal,{follow:true,line:0});await terminalQuery?.refresh(true);if(gen!==generation)return;if(transcript)transcript.cacheReady=true;document.querySelector('.terminal-panel').classList.remove('replaying');$('loading').hidden=true;renderSidebar();renderTasks();
   updateControls();if(cached)status('已同步最新输出');if(instance===current)connect(gen);else{$('connection').textContent='历史归档 · 只读';status('当前为历史归档（只读）');}
  } catch(err){if(gen===generation){finishReplay();document.querySelector('.terminal-panel').classList.remove('replaying');$('loading').hidden=true;warn(err.message);updateControls();}}
 }
