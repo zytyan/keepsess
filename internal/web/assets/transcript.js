@@ -17,7 +17,7 @@ function transcriptBoundary(text,end,limit=16384){let bytes=0,last=0;for(let i=0
 const transcriptEncoder=new TextEncoder();
 function outputTime(time){return typeof time==='string'&&!time.startsWith('0001-')&&Number.isFinite(Date.parse(time))?time:'';}
 function outputClock(time){if(!outputTime(time))return '未知';const d=new Date(time),pad=(n,w=2)=>String(n).padStart(w,'0');return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(),3)}`;}
-function taskColor(id){let h=2166136261;for(const c of id)h=Math.imul(h^c.charCodeAt(0),16777619);const light=document.documentElement?.dataset.theme==='light';return (light?['#087e72','#4c5fc1','#a65c13','#8847a8','#176ea3','#507c19','#b13b57','#82700d']:['#82d9c8','#a8b9ff','#edba87','#d3a5eb','#8ac6e9','#b7d68d','#ec9ba7','#d8cd82'])[h>>>0&7];}
+function taskColor(id){let h=2166136261;for(const c of id)h=Math.imul(h^c.charCodeAt(0),16777619);const light=document.documentElement?.dataset.theme==='light';return (light?['#0284c7','#6366f1','#d97706','#9333ea','#0d9488','#65a30d','#e11d48','#ca8a04']:['#38bdf8','#818cf8','#fbbf24','#c084fc','#2dd4bf','#a3e635','#fb7185','#facc15'])[h>>>0&7];}
 function nextANSIStyle(style,text){for(const m of text.matchAll(/\x1b\[[\d;:]*m/g)){if(m[0]==='\x1b[m'||m[0]==='\x1b[0m')style='';else style=style.length+m[0].length>2048?m[0]:style+m[0];}return style;}
 
 // Display history stays in memory only; no output or credentials enter preferences.
@@ -135,8 +135,8 @@ class SourceTranscript {
   if(expanded)for(const {row,y} of visible){
    const item=document.createElement('div');item.className='source-row';item.style.top=((y-b.viewportY)*h)+'px';item.style.height=h+'px';item.dataset.row=String(row.id);item.dataset.stream=row.source;item.dataset.kind=row.kind;
    const clock=document.createElement('span');clock.className='source-time';clock.textContent=row.kind==='gap'?'—':outputClock(row.time);
-   const source=document.createElement('span');source.className='source-label';source.textContent=row.kind==='gap'?'省略':(row.origin==='human'?'人类 '+row.handle:row.handle)+' · '+({stdout:'out',stderr:'err',mixed:'混合',unknown:'未知'}[row.source]||row.kind);
-   item.append(clock,source);item.title=(row.time?new Date(row.time).toString()+'\n':'时间未知\n')+(row.handle||'')+' / '+row.source+'\n'+row.command+'\n时间为 keepsess 接收时间';fragment.append(item);
+   const source=document.createElement('span');source.className='source-label';source.textContent=row.kind==='gap'?'省略':(row.origin==='human'?'交互 '+row.handle:row.handle)+' · '+({stdout:'out',stderr:'err',mixed:'混合',unknown:'未知'}[row.source]||row.kind);
+   item.append(clock,source);item.title=(row.time?new Date(row.time).toLocaleString()+'\n':'时间未知\n')+(row.handle||'')+' / '+row.source+(row.command?'\n'+row.command:'');fragment.append(item);
   }
   host.replaceChildren(fragment);
  }

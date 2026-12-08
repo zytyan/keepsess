@@ -1,22 +1,427 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>keepsess · Terminal</title><link rel="stylesheet" href="vendor/xterm.css"><link rel="preload" href="fonts/JetBrainsMono-662a196d58f1.ttf" as="font" type="font/ttf" crossorigin><link rel="preload" href="fonts/NotoSansSC-2057fd5e1572.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"></head>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>keepsess · 终端面板</title>
+  <link rel="stylesheet" href="vendor/xterm.css">
+  <link rel="preload" href="fonts/JetBrainsMono-662a196d58f1.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="fonts/NotoSansSC-2057fd5e1572.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
 <body>
-<aside><div class="brand"><span class="logo">k›</span><div>keepsess<small>SESSION OBSERVATORY</small></div></div><div class="field"><span id="instance-summary">实例</span><div class="instance-selector-row"><details id="instances" class="instance-picker"><summary id="instance-selected" aria-label="选择实例">等待实例</summary><div id="instance-options" class="instance-options" role="group" aria-label="实例列表"></div></details></div></div><div class="sidebar-heading">SESSIONS <span id="count">0</span></div><div id="sessions"><div id="session-list"></div><details id="session-errors" hidden><summary id="session-error-summary">连接失败</summary><div id="failed-sessions"></div></details></div><footer><span id="connection" class="muted">连接中…</span><button id="connections-open" class="quiet">连接管理</button><button id="refresh" class="quiet">刷新目录</button></footer></aside>
-<main><header><button id="sidebar-toggle" class="icon-button quiet" aria-label="切换会话侧栏" title="切换侧栏">☰</button><div class="session-heading"><h1 id="title">选择一个会话</h1><div id="subtitle" class="muted">实时观察 · 历史保留</div></div><div class="controls"><button id="search-toggle" class="quiet icon-button" title="查找与过滤（Ctrl+F）" aria-label="查找"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg></button><button id="history-toggle" class="quiet">命令历史 <span id="task-count">0</span></button><button id="appearance-open" class="quiet icon-button" title="设置" aria-label="设置"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 3-.6 2.3-2 .9-2.2-.6-1.6 2.8 1.6 1.7-.2 2.2-1.5 1.8 1.6 2.8 2.3-.5 1.8 1.1.8 2.2h3.2l.8-2.2 1.8-1.1 2.3.5 1.6-2.8-1.5-1.8-.2-2.2 1.6-1.7-1.6-2.8-2.2.6-2-.9L12.2 3Z" transform="translate(1 1)"/><circle cx="12" cy="12" r="3"/></svg></button><button id="open-terminal" disabled>打开终端 ↗</button></div></header>
-<div id="human-toolbar" hidden><span>独立交互终端</span><button id="shell-start">启动登录 Shell</button><select id="shell-existing" aria-label="恢复人类终端"><option value="">恢复已有终端…</option></select><button id="shell-end" class="quiet" disabled>结束终端</button></div>
-<div id="backspace-hint" role="status" hidden>画面上未观察到光标回退。若退格无效，可切换 BS 或 DEL。<button id="choose-backspace" class="quiet">选择退格模式</button></div><div id="warning" role="status" hidden></div><div id="highlight-notice" role="status" hidden></div>
-<div class="workspace-content"><section class="terminal-panel"><div class="terminal-bar"><span><span id="terminal-label">TERMINAL</span> <button id="gutter-toggle" class="quiet" title="显示来源与时间，保留换行宽度；收起可查看完整右端" aria-expanded="false">来源与时间</button></span><button id="mode" type="button" aria-pressed="true" title="按下表示只读，松开表示可写" disabled>只读</button></div><div id="empty">会话创建后会显示在这里。<br><small>关闭的会话仍可查看；旧实例在左上角归档中。</small></div><div class="terminal-surface"><div id="source-gutter" role="button" tabindex="0" aria-label="展开输出来源与时间" aria-expanded="false"></div><div id="terminal"></div></div><div id="loading" hidden>正在回放历史…</div></section>
-<aside id="search-panel" class="search-panel" aria-label="查找与过滤" hidden><div id="search-resize" role="separator" tabindex="0" aria-label="调整查找面板宽度" aria-orientation="vertical"></div><div class="search-heading"><strong>查找与过滤</strong><button id="search-close" class="quiet icon-button" title="关闭查找面板" aria-label="关闭查找面板"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-<form id="terminal-search" role="search" aria-label="查找当前终端"><input id="search-text" type="search" maxlength="512" placeholder="查找已加载内容（Ctrl+F）" aria-label="查找内容"><div class="search-actions"><label><input id="search-case" type="checkbox">区分大小写</label><button id="search-prev" type="button">上一个</button><button id="search-next" type="submit">下一个</button><button id="search-clear" type="button">清除</button></div><details id="search-task-scope"><summary>任务范围<span id="task-scope-status"> · 全部任务</span></summary><label class="search-task"><span class="task-scope-hint">不选择时查找全部任务</span><select id="filter-sources" multiple aria-label="限定查找任务"></select></label><button id="task-scope-clear" class="quiet" type="button" disabled>取消任务选择</button></details><label><input id="search-only" type="checkbox">仅显示匹配行</label><div class="context-options"><label>前 <input id="search-before" type="number" min="0" max="50" value="0"> 行</label><label>后 <input id="search-after" type="number" min="0" max="50" value="0"> 行</label></div>
-<details id="search-advanced"><summary>高级过滤</summary><div id="filter-panel"><fieldset id="filter-streams"><legend>输出流</legend><label><input type="checkbox" value="stdout">标准输出</label><label><input type="checkbox" value="stderr">错误输出</label><label><input type="checkbox" value="mixed">混合</label><label><input type="checkbox" value="unknown">未知</label></fieldset><label>排除文本<input id="filter-exclude" maxlength="512" placeholder="排除包含该文本的行"></label><label><input id="filter-human" type="checkbox">显示人类终端</label><button id="filter-apply" class="quiet" type="button">应用</button><button id="filter-reset" class="quiet" type="button">重置过滤</button></div></details></form>
-<div id="search-status" role="status" aria-live="polite"></div><p id="search-range">仅搜索当前终端已加载的内容</p><div id="search-results" role="list" aria-label="匹配行" tabindex="0"><div id="search-results-space"></div></div></aside></div>
-<div class="bottom"><span id="status">只读观察</span><span id="projection-status"></span><label id="echo-setting" hidden><input id="echo" type="checkbox"> 临时本地回显</label><button id="follow-tail" class="quiet">↓ 最新输出</button></div><details id="receipt-details"><summary>输入记录与发送回执</summary><pre id="receipts">终端输入可能包含密码等敏感内容，并会保存在本机历史中。</pre></details>
-<div id="history-drawer" hidden><div class="drawer-heading"><strong>命令历史</strong><button id="history-close" class="quiet icon-button" title="关闭命令历史" aria-label="关闭命令历史"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="tasks" class="tasks"></div></div>
-</main>
-<dialog id="connections-dialog" aria-labelledby="connections-title"><div class="appearance-heading"><h2 id="connections-title">连接管理</h2><button id="connections-close" type="button" class="quiet">关闭</button></div><p class="muted">按用户名和地址合并成功连接，密码变化时保留历史。当前及历史密码默认隐藏；Telnet 建立连接不表示登录成功。</p><div id="connections-status" role="status" aria-live="polite"></div><div class="connections-layout"><section aria-label="连接列表"><div id="connections-list"></div><button id="connections-more" type="button" class="quiet" hidden>下一页</button></section><section id="connection-detail" aria-label="连接详情"><p class="muted">选择一条连接查看详情。旧实例的连接信息可能未记录。</p></section></div></dialog>
-<dialog id="instance-name-dialog" aria-labelledby="instance-name-title"><form id="instance-name-form"><h2 id="instance-name-title">修改实例名称</h2><label class="field">人类名称<input id="instance-human-name" autocomplete="off" aria-describedby="instance-name-hint"></label><p id="instance-name-hint">最多 64 个字符；留空恢复显示 AI 名称。AI 命名单独保留。</p><p id="instance-name-error" role="status"></p><div class="appearance-actions"><button id="instance-name-save" type="submit">保存</button><button id="instance-name-cancel" type="button">取消</button></div></form></dialog>
-<dialog id="appearance-dialog" aria-labelledby="appearance-title"><div class="appearance-heading"><div><h2 id="appearance-title">设置</h2><small>保存在当前浏览器 · 可随时导入导出</small></div><button id="appearance-close" type="button" class="quiet icon-button" title="关闭设置" aria-label="关闭设置"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="settings-layout"><nav class="settings-nav" aria-label="设置分类"><button data-settings="general" class="active">外观与终端</button><button data-settings="highlight">关键词高亮</button><button data-settings="config">配置管理</button><small>keepsess / workspace</small></nav><div class="appearance-body">
-<section data-settings-page="general"><h3>外观</h3><label class="setting-row">界面字体大小 <span><input id="ui-font-size" type="range" min="11" max="18" step="1"><output id="ui-font-size-value">13px</output></span></label><p>统一调整终端外的界面文字，终端输出字号单独设置。</p><label class="setting-row">界面主题<select id="theme-mode"><option value="dark">夜间</option><option value="light">日间</option><option value="system">跟随系统</option></select></label><h3>终端</h3><label class="setting-row">终端字体大小 <span><input id="font-size" type="range" min="10" max="24" step="1"><output id="font-size-value">14px</output></span></label><label class="setting-row">滚动历史 <span><input id="scrollback" type="number" min="100" max="50000" step="100" value="5000"> 行 <button id="apply" class="quiet">保存</button></span></label><p>100–50000 行，仅限制浏览器显示；原始磁盘历史保持不变。</p><label class="setting-row">退格键发送<select id="backspace-mode"><option value="default">保持终端默认</option><option value="bs">BS（0x08）</option><option value="del">DEL（0x7F）</option></select></label><p>串口经 Telnet 接入时，退格无效可尝试 BS 或 DEL。仅改变无修饰 Backspace 按键，保存在当前浏览器，对所有网页交互终端生效。</p><label class="setting-row">交互终端临时本地回显<input id="echo-preference" type="checkbox"></label><p>临时预览不进入复制和历史，收到远端数据后清除。</p></section>
-<section data-settings-page="highlight" hidden><h3>关键词高亮</h3><label><input id="highlight-enabled" type="checkbox"> 启用高亮</label><p>规则按顺序匹配，最多 32 条。保留远端 ANSI 颜色，支持 JavaScript Unicode 正则。只改变显示，复制保留原文。</p><div id="highlight-rules"></div><div class="appearance-actions"><button id="highlight-add" type="button">添加规则</button><button id="highlight-defaults" type="button" class="quiet">恢复默认规则</button><button id="highlight-apply" type="button" class="quiet">应用预览</button><button id="highlight-save" type="button">保存到浏览器</button></div><div id="highlight-preview" aria-label="高亮效果预览"></div><p>每次扫描最多 200 行 / 64KiB，规则计算超过 1 秒暂停高亮；关闭撤销未保存的预览。</p></section>
-<section data-settings-page="config" hidden><h3>配置管理</h3><p>主题、字号、滚动历史、高亮、过滤及界面偏好保存在 localStorage。导出只含终端按键、显示与查找设置（包括查询文字），不包含连接认证、终端历史或输入解锁状态。</p><div class="appearance-actions"><button id="preferences-export">导出 JSON</button><label class="file-button">导入 JSON<input id="preferences-import" type="file" accept="application/json,.json"></label><button id="preferences-reset" class="quiet">恢复默认设置</button></div><p>导入校验通过后整体应用。浏览器清理站点数据会移除本地设置。</p></section><p id="highlight-status" role="status"></p></div></div></dialog>
-<script src="vendor/xterm.js"></script><script src="vendor/addon-webgl.js"></script><script src="vendor/addon-search.js"></script><script src="preferences.js"></script><script src="transcript.js"></script><script src="fonts.js"></script><script src="transport.js"></script><script src="keyword-layer.js"></script><script src="highlight-matcher.js"></script><script src="appearance.js"></script><script src="theme.js"></script><script src="local-echo.js"></script><script src="instances.js"></script><script src="terminal-addons.js"></script><script src="search.js"></script><script src="terminal-menu.js"></script><script src="terminal-input.js"></script><script src="app.js"></script><script src="workspace.js"></script><script src="connections.js"></script></body></html>
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">k›</span>
+      <div class="brand-text">
+        <span class="brand-name">keepsess</span>
+        <small>终端会话面板</small>
+      </div>
+    </div>
+
+    <div class="field instance-field">
+      <span id="instance-summary" class="section-label">工作区实例</span>
+      <div class="instance-selector-row">
+        <details id="instances" class="instance-picker">
+          <summary id="instance-selected" aria-label="选择实例">等待实例连接…</summary>
+          <div id="instance-options" class="instance-options" role="group" aria-label="实例列表"></div>
+        </details>
+      </div>
+    </div>
+
+    <div class="sidebar-heading">
+      <span>会话</span>
+      <span id="count" class="count-badge">0</span>
+    </div>
+
+    <div id="sessions">
+      <div id="session-list"></div>
+      <details id="session-errors" hidden>
+        <summary id="session-error-summary">连接失败</summary>
+        <div id="failed-sessions"></div>
+      </details>
+    </div>
+
+    <footer class="sidebar-footer">
+      <div class="connection-row">
+        <span id="connection" class="connection-badge muted">连接中…</span>
+      </div>
+      <div class="footer-actions">
+        <button id="connections-open" type="button" class="quiet">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          连接管理
+        </button>
+        <button id="refresh" type="button" class="quiet icon-button" title="刷新会话列表" aria-label="刷新会话列表">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+        </button>
+      </div>
+    </footer>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <button id="sidebar-toggle" type="button" class="icon-button quiet" aria-label="切换会话侧栏" title="收起/展开侧栏">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+      </button>
+      <div class="session-heading">
+        <h1 id="title">选择一个会话</h1>
+        <div id="subtitle" class="muted">从左侧选择会话以查看输出或开始交互</div>
+      </div>
+      <div class="controls">
+        <button id="search-toggle" type="button" class="quiet icon-button" title="查找与过滤（Ctrl+F）" aria-label="查找">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+        </button>
+        <button id="history-toggle" type="button" class="quiet">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+          命令历史 <span id="task-count" class="pill-count">0</span>
+        </button>
+        <button id="appearance-open" type="button" class="quiet icon-button" title="偏好设置" aria-label="设置">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+        </button>
+        <button id="open-terminal" type="button" class="btn-primary" disabled>打开终端 ↗</button>
+      </div>
+    </header>
+
+    <div id="human-toolbar" hidden>
+      <span class="toolbar-label">交互式 Shell</span>
+      <button id="shell-start" type="button" class="btn-primary">启动登录 Shell</button>
+      <select id="shell-existing" aria-label="切换到已有交互终端">
+        <option value="">切换到已有 Shell…</option>
+      </select>
+      <button id="shell-end" type="button" class="quiet btn-danger-ghost" disabled>结束 Shell</button>
+    </div>
+
+    <div id="backspace-hint" class="notice-banner" role="status" hidden>
+      <span>退格键似乎未生效，可尝试切换为 BS 或 DEL。</span>
+      <button id="choose-backspace" type="button" class="quiet">切换设置</button>
+    </div>
+    <div id="warning" class="notice-banner" role="status" hidden></div>
+    <div id="highlight-notice" class="notice-banner" role="status" hidden></div>
+
+    <div class="workspace-content">
+      <section class="terminal-panel">
+        <div class="terminal-bar">
+          <div class="terminal-bar-left">
+            <span id="terminal-label">TERMINAL</span>
+            <button id="gutter-toggle" type="button" class="quiet" title="展开或收起输出来源与接收时间" aria-expanded="false">来源与时间</button>
+          </div>
+          <div class="terminal-bar-right">
+            <button id="mode" type="button" aria-pressed="true" title="当前为只读模式，点击解锁输入" disabled>只读</button>
+          </div>
+        </div>
+        <div id="empty">
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 10 3 2.5L7 15"/><path d="M12.5 15H17"/></svg>
+          </div>
+          <p class="empty-title">暂无活动会话</p>
+          <small>连接建立后会自动显示在左侧；历史归档可在左上角切换。</small>
+        </div>
+        <div class="terminal-surface">
+          <div id="source-gutter" role="button" tabindex="0" aria-label="展开输出来源与时间" aria-expanded="false"></div>
+          <div id="terminal"></div>
+        </div>
+        <div id="loading" hidden>正在加载历史…</div>
+      </section>
+
+      <aside id="search-panel" class="search-panel" aria-label="查找与过滤" hidden>
+        <div id="search-resize" role="separator" tabindex="0" aria-label="调整查找面板宽度" aria-orientation="vertical"></div>
+        <div class="search-heading">
+          <strong>查找与过滤</strong>
+          <button id="search-close" type="button" class="quiet icon-button" title="关闭查找面板（Esc）" aria-label="关闭查找面板">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <form id="terminal-search" role="search" aria-label="查找当前终端">
+          <div class="search-input-wrap">
+            <input id="search-text" type="search" maxlength="512" placeholder="搜索终端输出…（Ctrl+F）" aria-label="查找内容">
+          </div>
+          <div class="search-actions">
+            <label class="toggle-chip" title="区分大小写">
+              <input id="search-case" type="checkbox">
+              <span>Aa 区分大小写</span>
+            </label>
+            <div class="search-nav-buttons">
+              <button id="search-prev" type="button" class="quiet" title="上一个匹配">上一个</button>
+              <button id="search-next" type="submit" class="quiet" title="下一个匹配">下一个</button>
+              <button id="search-clear" type="button" class="quiet" title="清空关键词">清除</button>
+            </div>
+          </div>
+
+          <div class="search-filter-block">
+            <label class="checkbox-row">
+              <input id="search-only" type="checkbox">
+              <span>仅显示匹配行</span>
+            </label>
+            <div class="context-options">
+              <label>前 <input id="search-before" type="number" min="0" max="50" value="0"> 行</label>
+              <label>后 <input id="search-after" type="number" min="0" max="50" value="0"> 行</label>
+            </div>
+          </div>
+
+          <details id="search-task-scope" class="panel-disclosure">
+            <summary>任务范围<span id="task-scope-status"> · 全部任务</span></summary>
+            <label class="search-task">
+              <span class="task-scope-hint">按住 Ctrl / Cmd 可多选，不选则搜索全部</span>
+              <select id="filter-sources" multiple aria-label="限定查找任务"></select>
+            </label>
+            <button id="task-scope-clear" class="quiet" type="button" disabled>清空所选任务</button>
+          </details>
+
+          <details id="search-advanced" class="panel-disclosure">
+            <summary>高级过滤</summary>
+            <div id="filter-panel">
+              <fieldset id="filter-streams">
+                <legend>输出流</legend>
+                <label class="stream-chip"><input type="checkbox" value="stdout"><span>stdout</span></label>
+                <label class="stream-chip"><input type="checkbox" value="stderr"><span>stderr</span></label>
+                <label class="stream-chip"><input type="checkbox" value="mixed"><span>混合</span></label>
+                <label class="stream-chip"><input type="checkbox" value="unknown"><span>未知</span></label>
+              </fieldset>
+              <label class="filter-text-field">
+                <span>排除包含文本</span>
+                <input id="filter-exclude" maxlength="512" placeholder="输入要排除的关键词">
+              </label>
+              <label class="checkbox-row">
+                <input id="filter-human" type="checkbox">
+                <span>包含交互终端输出</span>
+              </label>
+              <div class="filter-buttons">
+                <button id="filter-apply" class="quiet" type="button">应用过滤</button>
+                <button id="filter-reset" class="quiet" type="button">重置</button>
+              </div>
+            </div>
+          </details>
+        </form>
+
+        <div class="search-meta-bar">
+          <div id="search-status" role="status" aria-live="polite"></div>
+          <p id="search-range">搜索范围：当前已加载输出</p>
+        </div>
+        <div id="search-results" role="list" aria-label="匹配行" tabindex="0">
+          <div id="search-results-space"></div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="bottom">
+      <span id="status">只读模式</span>
+      <span id="projection-status"></span>
+      <label id="echo-setting" class="checkbox-row compact" hidden>
+        <input id="echo" type="checkbox">
+        <span>本地回显预览</span>
+      </label>
+      <button id="follow-tail" type="button" class="quiet">↓ 最新输出</button>
+    </div>
+
+    <details id="receipt-details">
+      <summary>输入记录与回执</summary>
+      <pre id="receipts">终端输入会按原样保存在本地历史中。</pre>
+    </details>
+
+    <div id="history-drawer" hidden>
+      <div class="drawer-heading">
+        <strong>命令历史</strong>
+        <button id="history-close" type="button" class="quiet icon-button" title="关闭命令历史" aria-label="关闭命令历史">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div id="tasks" class="tasks"></div>
+    </div>
+  </main>
+
+  <dialog id="connections-dialog" aria-labelledby="connections-title">
+    <div class="appearance-heading">
+      <div>
+        <h2 id="connections-title">连接管理</h2>
+        <small>按账号与主机自动归类，密码默认隐藏</small>
+      </div>
+      <button id="connections-close" type="button" class="quiet icon-button" title="关闭" aria-label="关闭">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="connections-body">
+      <div id="connections-status" role="status" aria-live="polite"></div>
+      <div class="connections-layout">
+        <section class="connections-list-col" aria-label="连接列表">
+          <div id="connections-list"></div>
+          <button id="connections-more" type="button" class="quiet" hidden>加载更多</button>
+        </section>
+        <section id="connection-detail" aria-label="连接详情">
+          <p class="muted">从左侧选择一条连接查看详情。</p>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="instance-name-dialog" aria-labelledby="instance-name-title">
+    <form id="instance-name-form">
+      <div class="appearance-heading">
+        <div>
+          <h2 id="instance-name-title">重命名实例</h2>
+          <small>便于区分不同工作区，不影响 AI 原始命名</small>
+        </div>
+      </div>
+      <div class="dialog-form-body">
+        <label class="field">
+          <span>自定义名称</span>
+          <input id="instance-human-name" autocomplete="off" placeholder="例如：生产环境跳板机" aria-describedby="instance-name-hint">
+        </label>
+        <p id="instance-name-hint" class="field-hint">最多 64 个字符，留空可恢复默认显示。</p>
+        <p id="instance-name-error" role="status"></p>
+        <div class="appearance-actions end">
+          <button id="instance-name-cancel" type="button" class="quiet">取消</button>
+          <button id="instance-name-save" type="submit" class="btn-primary">保存</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="appearance-dialog" aria-labelledby="appearance-title">
+    <div class="appearance-heading">
+      <div>
+        <h2 id="appearance-title">偏好设置</h2>
+        <small>保存在当前浏览器，支持 JSON 导入与导出</small>
+      </div>
+      <button id="appearance-close" type="button" class="quiet icon-button" title="关闭设置" aria-label="关闭设置">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="settings-layout">
+      <nav class="settings-nav" aria-label="设置分类">
+        <button data-settings="general" type="button" class="active">外观与终端</button>
+        <button data-settings="highlight" type="button">关键词高亮</button>
+        <button data-settings="config" type="button">配置管理</button>
+        <small>keepsess</small>
+      </nav>
+      <div class="appearance-body">
+        <section data-settings-page="general">
+          <h3>界面外观</h3>
+          <div class="settings-group">
+            <label class="setting-row">
+              <div class="setting-info">
+                <strong>界面主题</strong>
+                <span>切换日间、夜间或跟随系统外观</span>
+              </div>
+              <select id="theme-mode">
+                <option value="dark">夜间</option>
+                <option value="light">日间</option>
+                <option value="system">跟随系统</option>
+              </select>
+            </label>
+            <label class="setting-row">
+              <div class="setting-info">
+                <strong>界面字体大小</strong>
+                <span>缩放侧栏与工具栏文字，不影响终端字号</span>
+              </div>
+              <span class="range-control">
+                <input id="ui-font-size" type="range" min="11" max="18" step="1">
+                <output id="ui-font-size-value">13px</output>
+              </span>
+            </label>
+          </div>
+
+          <h3>终端显示与输入</h3>
+          <div class="settings-group">
+            <label class="setting-row">
+              <div class="setting-info">
+                <strong>终端字体大小</strong>
+                <span>调节终端缓冲区与命令行字号</span>
+              </div>
+              <span class="range-control">
+                <input id="font-size" type="range" min="10" max="24" step="1">
+                <output id="font-size-value">14px</output>
+              </span>
+            </label>
+            <label class="setting-row">
+              <div class="setting-info">
+                <strong>滚动缓冲行数</strong>
+                <span>范围 100–50000 行，仅影响浏览器显示上限</span>
+              </div>
+              <span class="number-control">
+                <input id="scrollback" type="number" min="100" max="50000" step="100" value="5000">
+                <span class="unit">行</span>
+                <button id="apply" type="button" class="quiet">保存</button>
+              </span>
+            </label>
+            <label class="setting-row">
+              <div class="setting-info">
+                <strong>退格键编码</strong>
+                <span>串口或 Telnet 退格异常时可切换 BS / DEL</span>
+              </div>
+              <select id="backspace-mode">
+                <option value="default">终端默认</option>
+                <option value="bs">BS (0x08)</option>
+                <option value="del">DEL (0x7F)</option>
+              </select>
+            </label>
+            <label class="setting-row">
+              <div class="setting-info">
+                <strong>临时本地回显</strong>
+                <span>弱网输入时预览键入字符，收到远端响应后自动清除</span>
+              </div>
+              <input id="echo-preference" type="checkbox">
+            </label>
+          </div>
+        </section>
+
+        <section data-settings-page="highlight" hidden>
+          <div class="section-header-row">
+            <div>
+              <h3>关键词高亮</h3>
+              <p class="section-desc">按顺序匹配（最多 32 条），支持正则，仅作用于显示不影响复制。</p>
+            </div>
+            <label class="toggle-chip">
+              <input id="highlight-enabled" type="checkbox">
+              <span>启用高亮</span>
+            </label>
+          </div>
+          <div id="highlight-rules"></div>
+          <div class="appearance-actions">
+            <button id="highlight-add" type="button" class="quiet">+ 添加规则</button>
+            <button id="highlight-defaults" type="button" class="quiet">恢复默认</button>
+            <button id="highlight-apply" type="button" class="quiet">应用预览</button>
+            <button id="highlight-save" type="button" class="btn-primary">保存规则</button>
+          </div>
+          <div class="preview-block">
+            <span class="preview-label">实时预览</span>
+            <div id="highlight-preview" aria-label="高亮效果预览"></div>
+          </div>
+        </section>
+
+        <section data-settings-page="config" hidden>
+          <h3>配置管理</h3>
+          <p class="section-desc">导入或导出主题、字号、缓冲行数与高亮规则。不包含连接密码与终端历史。</p>
+          <div class="appearance-actions">
+            <button id="preferences-export" type="button" class="btn-primary">导出 JSON</button>
+            <label class="file-button quiet">导入 JSON<input id="preferences-import" type="file" accept="application/json,.json"></label>
+            <button id="preferences-reset" type="button" class="quiet btn-danger-ghost">恢复默认设置</button>
+          </div>
+        </section>
+
+        <p id="highlight-status" role="status"></p>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="vendor/xterm.js"></script>
+  <script src="vendor/addon-webgl.js"></script>
+  <script src="vendor/addon-search.js"></script>
+  <script src="preferences.js"></script>
+  <script src="transcript.js"></script>
+  <script src="fonts.js"></script>
+  <script src="transport.js"></script>
+  <script src="keyword-layer.js"></script>
+  <script src="highlight-matcher.js"></script>
+  <script src="appearance.js"></script>
+  <script src="theme.js"></script>
+  <script src="local-echo.js"></script>
+  <script src="instances.js"></script>
+  <script src="terminal-addons.js"></script>
+  <script src="search.js"></script>
+  <script src="terminal-menu.js"></script>
+  <script src="terminal-input.js"></script>
+  <script src="app.js"></script>
+  <script src="workspace.js"></script>
+  <script src="connections.js"></script>
+</body>
+</html>

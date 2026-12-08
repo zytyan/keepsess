@@ -26,7 +26,7 @@ module.exports=async page=>{
  await page.locator('#connection-username').fill('人工用户名');
  await page.locator('#connection-password-edit').fill('manual-browser-secret');
  await page.locator('#connection-credentials-form button').click();
- await page.waitForFunction(()=>document.getElementById('connection-detail').textContent.includes('人工填写，未验证')&&!document.querySelector('#connection-credentials-form button')?.disabled);
+ await page.waitForFunction(()=>document.getElementById('connection-detail').textContent.includes('手动填写，未验证')&&!document.querySelector('#connection-credentials-form button')?.disabled);
  await page.locator('#connection-show-passwords').check();
  await page.waitForFunction(()=>document.querySelector('.connection-password')?.textContent==='manual-browser-secret');
  // Saving an unchanged password preserves it, without pre-filling the edit field.

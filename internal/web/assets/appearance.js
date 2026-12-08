@@ -1,5 +1,5 @@
 'use strict';
-const DARK_TERMINAL_THEME={background:'#0a1019',foreground:'#e5edf5',cursor:'#83e6d0',selectionBackground:'#42647d',black:'#66768c',red:'#ff8585',green:'#83e6b0',yellow:'#ffd479',blue:'#8dbaff',magenta:'#d3a6ff',cyan:'#88d8ff',white:'#e5edf5',brightBlack:'#a1b0c4',brightRed:'#ffadad',brightGreen:'#b1f5cd',brightYellow:'#ffe6a6',brightBlue:'#b6d3ff',brightMagenta:'#e5c9ff',brightCyan:'#b8edff',brightWhite:'#ffffff'};
+const DARK_TERMINAL_THEME={background:'#0b0d11',foreground:'#e6ebf2',cursor:'#38bdf8',selectionBackground:'#264663',black:'#5c6778',red:'#f87171',green:'#34d399',yellow:'#fbbf24',blue:'#60a5fa',magenta:'#d3a6ff',cyan:'#38bdf8',white:'#e6ebf2',brightBlack:'#8b98ab',brightRed:'#fca5a5',brightGreen:'#6ee7b7',brightYellow:'#fde68a',brightBlue:'#93c5fd',brightMagenta:'#e5c9ff',brightCyan:'#7dd3fc',brightWhite:'#ffffff'};
 const TERMINAL_APPEARANCE={theme:DARK_TERMINAL_THEME,minimumContrastRatio:4.5,allowProposedApi:true};
 let appearance={enabled:false,rules:[]},appearanceDefaults=appearance;
 const terminalHighlights=new Set();
@@ -202,14 +202,38 @@ function renderAppearanceForm(a){
  const host=document.getElementById('highlight-rules');host.replaceChildren();
  for(const r of a.rules){
   const row=document.createElement('div');row.className='highlight-rule';
-  for(const [name,label] of [['enabled','启用'],['name','名称'],['pattern','关键词 / 正则'],['regex','正则'],['case_sensitive','区分大小写'],['foreground','文字颜色'],['background','背景颜色'],['override_ansi','覆盖远端颜色']]){
-   const field=document.createElement('label');field.textContent=label;
-   const input=document.createElement('input');input.dataset.field=name;
-   if(typeof r[name]==='boolean'){input.type='checkbox';input.checked=r[name];}else{input.value=r[name]||'';input.maxLength=name==='pattern'?512:128;if(name==='foreground'||name==='background')input.placeholder='#RRGGBB / 留空';}
-   field.append(input);row.append(field);
+  const top=document.createElement('div');top.className='highlight-rule-top';
+  const bottom=document.createElement('div');bottom.className='highlight-rule-bottom';
+  const makeCheck=(name,label)=>{
+   const wrap=document.createElement('label');wrap.className='toggle-chip';
+   const input=document.createElement('input');input.type='checkbox';input.dataset.field=name;input.checked=!!r[name];
+   const span=document.createElement('span');span.textContent=label;
+   wrap.append(input,span);return wrap;
+  };
+  const makeText=(name,label,grow=false)=>{
+   const field=document.createElement('label');field.className='highlight-rule-field'+(grow?' grow':'');
+   field.append(document.createTextNode(label));
+   const input=document.createElement('input');input.dataset.field=name;input.value=r[name]||'';input.maxLength=name==='pattern'?512:128;
+   field.append(input);return field;
+  };
+  const makeColor=(name,label)=>{
+   const field=document.createElement('label');field.className='highlight-rule-field';
+   field.append(document.createTextNode(label));
+   const wrap=document.createElement('span');wrap.className='color-input-wrap';
+   const swatch=document.createElement('input');swatch.type='color';swatch.className='color-swatch';swatch.value=/^#[\da-f]{6}$/i.test(r[name]||'')?r[name]:'#38bdf8';swatch.title='选择'+label;
+   const input=document.createElement('input');input.dataset.field=name;input.value=r[name]||'';input.maxLength=128;input.placeholder='#RRGGBB';
+   swatch.oninput=()=>{input.value=swatch.value;};
+   input.oninput=()=>{if(/^#[\da-f]{6}$/i.test(input.value.trim()))swatch.value=input.value.trim();};
+   wrap.append(swatch,input);field.append(wrap);return field;
+  };
+  top.append(makeCheck('enabled','启用'),makeText('name','规则名称'),makeText('pattern','匹配表达式',true));
+  const actions=document.createElement('div');actions.className='highlight-rule-actions';
+  for(const [label,cls,action] of [['上移','quiet',()=>{const prev=row.previousElementSibling;if(prev)host.insertBefore(row,prev);}],['下移','quiet',()=>{const next=row.nextElementSibling;if(next)host.insertBefore(next,row);}],['删除','quiet btn-danger-ghost',()=>row.remove()]]){
+   const button=document.createElement('button');button.type='button';button.className=cls;button.textContent=label;button.onclick=action;actions.append(button);
   }
-  for(const [label,action] of [['上移',()=>{const prev=row.previousElementSibling;if(prev)host.insertBefore(row,prev);}],['下移',()=>{const next=row.nextElementSibling;if(next)host.insertBefore(next,row);}],['删除',()=>row.remove()]]){const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=action;row.append(button);}
-  host.append(row);
+  top.append(actions);
+  bottom.append(makeCheck('regex','正则'),makeCheck('case_sensitive','区分大小写'),makeCheck('override_ansi','覆盖远端颜色'),makeColor('foreground','文字色'),makeColor('background','背景色'));
+  row.append(top,bottom);host.append(row);
  }
 }
 let previewTerminal=null,appearanceOriginal=null;
@@ -226,10 +250,10 @@ async function initAppearance(){
  };
  el('highlight-add').onclick=()=>{try{const a=readAppearanceForm();if(a.rules.length>=32)throw Error('最多 32 条规则。');a.rules.push({name:'自定义',pattern:'关键词',enabled:true,regex:false,case_sensitive:false,override_ansi:false,foreground:'#ffd479',background:''});renderAppearanceForm(a);}catch(e){highlightNotice(e.message);}};
  el('highlight-defaults').onclick=()=>renderAppearanceForm(cloneAppearance(appearanceDefaults));
- el('highlight-apply').onclick=()=>{try{applyAppearance(readAppearanceForm());highlightNotice('预览已应用；关闭窗口将撤销，保存到当前浏览器后保留。');}catch(e){highlightNotice(e.message);}};
+ el('highlight-apply').onclick=()=>{try{applyAppearance(readAppearanceForm());highlightNotice('已应用预览，保存后长期生效。');}catch(e){highlightNotice(e.message);}};
  el('highlight-save').onclick=async()=>{
   try{const value=readAppearanceForm();el('highlight-save').disabled=true;await validateHighlightRules(value.rules);
-   savePreferences({appearance:value});applyAppearance(value);appearanceOriginal=cloneAppearance(appearance);highlightNotice('已保存到当前浏览器。');
+   savePreferences({appearance:value});applyAppearance(value);appearanceOriginal=cloneAppearance(appearance);highlightNotice('高亮规则已保存。');
   }catch(e){highlightNotice('保存失败：'+e.message);}finally{el('highlight-save').disabled=false;}
  };
  el('appearance-close').onclick=()=>el('appearance-dialog').close();

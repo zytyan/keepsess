@@ -19,7 +19,8 @@ function syncSearchForm(values=true){
  if(values){if(!(document.activeElement===searchElements('search-text')&&searchDraft!==null))searchElements('search-text').value=q.query;searchElements('search-case').checked=q.caseSensitive;searchElements('search-before').value=q.before;searchElements('search-after').value=q.after;}
  const supports=typeof continuous==='function'&&continuous();searchElements('search-only').disabled=!supports;searchElements('search-only').checked=supports&&q.only;
  for(const id of ['search-before','search-after'])searchElements(id).disabled=!supports||!q.only;
- searchElements('search-advanced').hidden=!supports;searchElements('search-only').parentElement.title=supports?'':'仅显示匹配行适用于主 SSH exec 连续视图';
+ const ctxBox=document.querySelector('.context-options');if(ctxBox)ctxBox.hidden=!supports||!q.only;
+ searchElements('search-advanced').hidden=!supports;searchElements('search-only').parentElement.title=supports?'':'仅在 SSH 命令日志视图中可用';
  searchElements('filter-sources').disabled=!supports;
  searchElements('search-task-scope').hidden=!supports;
  const selected=preferences.filter.sources.length;searchElements('task-scope-status').textContent=selected?' · 已选 '+selected+' 项':' · 全部任务';
@@ -185,7 +186,7 @@ class TerminalQuery {
   const bottom=b.baseY+b.cursorY,rows=new Map();
   for(const result of this.results){const pos=this.rowPosition(result.row);if(!pos||pos.end<b.viewportY||pos.start>=b.viewportY+this.term.rows)continue;const map=this.cells(result.row,pos);for(const m of result.plain.matchAll(literalRegex(preferences.search.query,preferences.search.caseSensitive))){let start=m.index,end=m.index+m[0].length;while(start<end){const a=map.positions[start];if(!a)break;let last=start;while(last+1<end&&map.positions[last+1]?.y===a.y)last++;const z=map.positions[last];if(a.y>=b.viewportY&&a.y<b.viewportY+this.term.rows){let spans=rows.get(a.y);if(!spans){spans=[];rows.set(a.y,spans);}spans.push({x:a.x,end:z.x+z.width});}start=last+1;}}}
   for(const [y,spans] of rows){spans.sort((a,b)=>a.x-b.x);const merged=[];for(const span of spans){const last=merged.at(-1);if(last&&span.x<=last.end)last.end=Math.max(last.end,span.end);else merged.push({...span});}
-   const marker=this.term.registerMarker(y-bottom);if(!marker)continue;for(const span of merged){const decoration=this.term.registerDecoration({marker,x:span.x,width:span.end-span.x,backgroundColor:document.documentElement.dataset.theme==='light'?'#f5df9e':'#665124',layer:'bottom'});this.decorations.push({marker,decoration});}
+   const marker=this.term.registerMarker(y-bottom);if(!marker)continue;for(const span of merged){const decoration=this.term.registerDecoration({marker,x:span.x,width:span.end-span.x,backgroundColor:document.documentElement.dataset.theme==='light'?'#fde68a':'#6b4f15',layer:'bottom'});this.decorations.push({marker,decoration});}
   }
   if(removed||this.decorations.length)this.term.refresh(0,this.term.rows-1);
  }

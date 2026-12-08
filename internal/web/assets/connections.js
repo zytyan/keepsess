@@ -51,17 +51,17 @@
    }catch(e){if(version===revision&&attempt===showAttempt&&show.checked){show.checked=false;mask();if(e.name!=='AbortError')message.textContent=e.message;}}
   };
   let showAttempt=0;
-  if(r.protocol==='telnet'&&!r.can_edit)detail.append(text('p','历史登录资料，未验证；对应用户名已变更，仅供查看。','muted'));
+  if(r.protocol==='telnet'&&!r.can_edit)detail.append(text('p','历史登录资料（未验证），对应账号已变更，仅供查看。','muted'));
   if(r.protocol==='telnet'&&r.can_edit){
-   detail.append(text('p',r.manual?'人工填写，未验证；仅保存资料，不发送至终端。':'可手动补录登录资料；不会从终端输入推断密码。','muted'));
+   detail.append(text('p',r.manual?'手动填写，未验证（仅作备忘，不会自动输入到终端）。':'可手动补录登录资料作为备忘，不会自动发送到终端。','muted'));
    const form=document.createElement('form');form.id='connection-credentials-form';form.autocomplete='off';form.oninput=()=>{manualDirty=true;};
    const user=document.createElement('input');user.id='connection-username';user.value=r.target.username||'';user.maxLength=4096;user.autocomplete='off';
    const userLabel=document.createElement('label');userLabel.className='field';userLabel.append(document.createTextNode('用户名'),user);
-   const pass=document.createElement('input');pass.id='connection-password-edit';pass.type='password';pass.autocomplete='new-password';pass.maxLength=65536;
+   const pass=document.createElement('input');pass.id='connection-password-edit';pass.type='password';pass.autocomplete='new-password';pass.maxLength=65536;pass.placeholder='留空则保持原密码';
    const passLabel=document.createElement('label');passLabel.className='field';passLabel.append(document.createTextNode('新密码'),pass);
-   const clear=document.createElement('input');clear.id='connection-password-clear';clear.type='checkbox';const clearLabel=document.createElement('label');clearLabel.append(clear,document.createTextNode('清空已保存密码'));clear.onchange=()=>{pass.disabled=clear.checked;if(clear.checked)pass.value='';};
-   form.append(userLabel,passLabel,text('p','密码留空保留原值；勾选“清空已保存密码”可明确清空。','muted'),clearLabel);
-   const save=text('button','保存资料');save.type='submit';form.append(save);detail.append(form);
+   const clear=document.createElement('input');clear.id='connection-password-clear';clear.type='checkbox';const clearLabel=document.createElement('label');clearLabel.className='checkbox-row';clearLabel.append(clear,document.createTextNode('清空已保存密码'));clear.onchange=()=>{pass.disabled=clear.checked;if(clear.checked)pass.value='';};
+   form.append(userLabel,passLabel,clearLabel);
+   const save=text('button','保存资料','btn-primary');save.type='submit';form.append(save);detail.append(form);
    form.onsubmit=async event=>{
     event.preventDefault();show.checked=false;mask();showAttempt++;save.disabled=true;message.textContent='保存中…';
     try{
@@ -70,7 +70,7 @@
      const saved=await fetchConnection('connection-credentials',credentials);
      pass.value='';delete credentials.password;
      if(version!==revision||!dialog.open)return;
-     await load(saved.key);message.textContent='资料已保存，未发送至终端。';
+     await load(saved.key);message.textContent='资料已保存';
     }catch(e){if(version===revision&&e.name!=='AbortError')message.textContent=e.message;}
     finally{if(version===revision)save.disabled=false;}
    };
@@ -90,7 +90,8 @@
   try{const page=await fetchConnection('connections',null,{after,limit:50});if(version!==revision||!dialog.open)return;
    listSignature=pageSignature(page);after=page.next_cursor||'';more.hidden=!after;message.textContent=(page.warnings||[]).join('\n')||(!page.items.length?'尚无记录。旧实例的连接信息未记录；新连接成功后会保存。':'');
    for(const r of page.items){const button=document.createElement('button');button.type='button';button.className='connection-item';button.dataset.key=r.key;button.dataset.protocol=r.protocol;button.dataset.host=r.target.host;button.dataset.username=r.target.username||'';
-    button.append(text('strong',address(r)),text('span',r.protocol.toUpperCase()+' · 历史密码 '+r.password_history_count+' 条'),text('small',instanceLabel(r.instance)),text('small','最近成功：'+date(r.last_connected)));button.onclick=()=>select(r);list.append(button);}
+    const meta=document.createElement('div');meta.className='connection-item-meta';meta.append(text('span',r.protocol.toUpperCase(),'proto-badge'),text('span','历史密码 '+r.password_history_count+' 条'));
+    button.append(text('strong',address(r)),meta,text('small',instanceLabel(r.instance)),text('small','最近连接：'+date(r.last_connected)));button.onclick=()=>select(r);list.append(button);}
    if(page.items.length)await select(preferredKey?(page.items.find(r=>r.key===preferredKey)||{key:preferredKey}):page.items[0]);
   }catch(e){if(version===revision&&e.name!=='AbortError')message.textContent=e.message;}
  }

@@ -33,7 +33,7 @@ function renderInstancePicker(list, selected, onselect, now=new Date(), onrename
    const row=document.createElement('div');row.className='instance-option-row';
    button=document.createElement('button');button.type='button';button.className='instance-choice';
    const rename=document.createElement('button');rename.type='button';rename.className='instance-rename';
-   rename.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z"/></svg>';
+   rename.innerHTML='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z"/></svg>';
    row.append(button,rename);instanceButtons.set(item.id,button);
   }
   // Reuse DOM nodes so polling and minute updates preserve keyboard focus.
@@ -45,7 +45,7 @@ function renderInstancePicker(list, selected, onselect, now=new Date(), onrename
  });
  const item=list.find(i=>i.id===selected),summary=document.getElementById('instance-selected');
  if(item)paintInstance(summary,item,now);
- else{summary.textContent='等待实例';summary.classList.remove('instance-live');summary.removeAttribute('title');summary.setAttribute('aria-label','选择实例');}
+ else{summary.textContent='等待实例连接…';summary.classList.remove('instance-live');summary.removeAttribute('title');summary.setAttribute('aria-label','选择实例');}
 }
 document.getElementById('instances').addEventListener('keydown',event=>{
  const picker=event.currentTarget,buttons=[...document.querySelectorAll('#instance-options .instance-choice')];

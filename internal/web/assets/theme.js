@@ -1,5 +1,5 @@
 'use strict';
-const LIGHT_TERMINAL_THEME={background:'#ffffff',foreground:'#172b42',cursor:'#087565',selectionBackground:'#c5ddef',black:'#334155',red:'#b42332',green:'#166534',yellow:'#805300',blue:'#174ea6',magenta:'#7e22a2',cyan:'#086479',white:'#526377',brightBlack:'#5c6c80',brightRed:'#b42332',brightGreen:'#166534',brightYellow:'#805300',brightBlue:'#174ea6',brightMagenta:'#7e22a2',brightCyan:'#086479',brightWhite:'#172b42'};
+const LIGHT_TERMINAL_THEME={background:'#ffffff',foreground:'#0f172a',cursor:'#0284c7',selectionBackground:'#bae6fd',black:'#334155',red:'#dc2626',green:'#15803d',yellow:'#a16207',blue:'#1d4ed8',magenta:'#7e22ce',cyan:'#0e7490',white:'#475569',brightBlack:'#64748b',brightRed:'#dc2626',brightGreen:'#15803d',brightYellow:'#a16207',brightBlue:'#1d4ed8',brightMagenta:'#7e22ce',brightCyan:'#0e7490',brightWhite:'#0f172a'};
 const systemTheme=window.matchMedia('(prefers-color-scheme: light)');
 let themeMode=preferences.theme;
 function applyTheme(){

@@ -3,7 +3,7 @@
 function renderSourceOptions(){
  const select=$('filter-sources'),value=preferences.filter.sources;select.replaceChildren();select.disabled=!continuous();
  if(!continuous()){select.add(new Option(humanPage&&handle?handle+' · 当前交互任务':'当前会话',handle||'',false,true));return;}
- for(const t of sessionTasks())select.add(new Option(t.handle+' · '+(t.origin==='human'?'人类终端':t.command||t.name||'命令'),t.handle,false,value.includes(t.handle)));
+ for(const t of sessionTasks())select.add(new Option(t.handle+' · '+(t.origin==='human'?'交互终端':t.command||t.name||'命令'),t.handle,false,value.includes(t.handle)));
  // Preserve portable filters for sources outside the current session.
  for(const id of value)if(![...select.options].some(o=>o.value===id))select.add(new Option(id+' · 当前未加载',id,false,true));
 }
@@ -48,9 +48,9 @@ $('echo-preference').onchange=()=>persist({echo:$('echo-preference').checked});
 $('follow-tail').onclick=()=>{if(transcript)transcript.latest();else terminal?.scrollToBottom();};
 for(const tab of document.querySelectorAll('[data-settings]'))tab.onclick=()=>{for(const t of document.querySelectorAll('[data-settings]')){const active=t===tab;t.classList.toggle('active',active);t.setAttribute('aria-current',String(active));}for(const section of document.querySelectorAll('[data-settings-page]'))section.hidden=section.dataset.settingsPage!==tab.dataset.settings;};
 $('preferences-export').onclick=()=>{
- try{const blob=new Blob([JSON.stringify(preferences,null,2)+'\n'],{type:'application/json'}),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='keepsess-preferences.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);$('highlight-status').textContent='设置已导出。';}catch(e){$('highlight-status').textContent=e.message;}
+ try{const blob=new Blob([JSON.stringify(preferences,null,2)+'\n'],{type:'application/json'}),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='keepsess-preferences.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);$('highlight-status').textContent='配置已导出。';}catch(e){$('highlight-status').textContent=e.message;}
 };
-$('preferences-import').onchange=async event=>{try{const file=event.target.files[0];if(!file)return;if(file.size>65536)throw Error('设置文件不能超过 64KiB');const next=validatePreferences(JSON.parse(await file.text()));if(next.appearance)await validateHighlightRules(next.appearance.rules);savePreferences(next);$('highlight-status').textContent='设置已导入并应用。';}catch(e){$('highlight-status').textContent='导入失败，原设置保留：'+e.message;}finally{event.target.value='';}};
+$('preferences-import').onchange=async event=>{try{const file=event.target.files[0];if(!file)return;if(file.size>65536)throw Error('配置文件不能超过 64KiB');const next=validatePreferences(JSON.parse(await file.text()));if(next.appearance)await validateHighlightRules(next.appearance.rules);savePreferences(next);$('highlight-status').textContent='配置已导入并生效。';}catch(e){$('highlight-status').textContent='导入失败：'+e.message;}finally{event.target.value='';}};
 $('preferences-reset').onclick=()=>{try{savePreferences({...structuredClone(preferenceDefaults),appearance:cloneAppearance(appearanceDefaults)});$('highlight-status').textContent='已恢复默认设置。';}catch(e){$('highlight-status').textContent=e.message;}};
 $('open-terminal').onclick=()=>{if(!liveSession())return;if(sessions.get(selected)?.mode==='exec'){send({type:'web_session_open'});return;}const u=new URL(root);u.searchParams.set('view','terminal');u.searchParams.set('instance',instance);u.searchParams.set('session',selected);const candidate=sessionTasks().find(t=>t.origin==='human'&&t.status.state==='running');if(candidate)u.searchParams.set('handle',candidate.handle);window.open(u.href,'_blank','noopener');};
 $('shell-start').onclick=()=>send({type:'web_session_open'});
