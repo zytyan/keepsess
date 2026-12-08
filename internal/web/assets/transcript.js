@@ -135,7 +135,7 @@ class SourceTranscript {
   if(expanded)for(const {row,y} of visible){
    const item=document.createElement('div');item.className='source-row';item.style.top=((y-b.viewportY)*h)+'px';item.style.height=h+'px';item.dataset.row=String(row.id);item.dataset.stream=row.source;item.dataset.kind=row.kind;
    const clock=document.createElement('span');clock.className='source-time';clock.textContent=row.kind==='gap'?'—':outputClock(row.time);
-   const source=document.createElement('span');source.className='source-label';source.textContent=row.kind==='gap'?'省略':(row.origin==='human'?'交互 '+row.handle:row.handle)+' · '+({stdout:'out',stderr:'err',mixed:'混合',unknown:'未知'}[row.source]||row.kind);
+   const source=document.createElement('span');source.className='source-label';source.textContent=row.kind==='gap'?'省略':(row.origin==='human'?'交互 '+row.handle:row.handle)+' · '+(row.kind==='command'?'cmd':row.kind==='status'?'状态':{stdout:'out',stderr:'err',mixed:'混合',unknown:'未知'}[row.source]||row.kind);
    item.append(clock,source);item.title=(row.time?new Date(row.time).toLocaleString()+'\n':'时间未知\n')+(row.handle||'')+' / '+row.source+(row.command?'\n'+row.command:'');fragment.append(item);
   }
   host.replaceChildren(fragment);

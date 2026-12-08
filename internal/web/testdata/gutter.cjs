@@ -25,6 +25,7 @@ const fs=require('node:fs/promises'),path=require('node:path');
   const before=await snapshot();
   const timings=await page.evaluate(()=>{let writes=0,resizes=0,scans=0;const write=terminal.write,resize=terminal.resize,scan=terminalQuery.scan;terminal.write=function(...a){writes++;return write.apply(this,a)};terminal.resize=function(...a){resizes++;return resize.apply(this,a)};terminalQuery.scan=function(...a){scans++;return scan.apply(this,a)};const t=performance.now();for(let i=0;i<20;i++)toggleGutter();window.gutterCounts=()=>({writes,resizes,scans});return {ms:performance.now()-t};});
   await page.waitForTimeout(200);assert.deepEqual(await snapshot(),before);assert.deepEqual(await page.evaluate(()=>gutterCounts()),{writes:0,resizes:0,scans:0});
+  await page.evaluate(()=>persist({theme:'dark'}));
   const dark=await page.evaluate(()=>taskColor('task1'));
   await page.evaluate(()=>persist({theme:'light'}));assert.notEqual(await page.evaluate(()=>taskColor('task1')),dark);
   assert.deepEqual(await snapshot(),before);

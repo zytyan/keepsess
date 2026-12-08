@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 module.exports=async function(page){
- assert.equal(await page.getAttribute('html','data-theme'),'dark');
+ assert.equal(await page.evaluate(()=>preferences.theme),'system');
  await page.locator('#appearance-open').click();
  await page.selectOption('#theme-mode','light');
  assert.equal(await page.getAttribute('html','data-theme'),'light');

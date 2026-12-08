@@ -18,34 +18,34 @@
   --app-font: "JetBrains Mono", "Noto Sans SC", monospace;
   --ui-font: "Noto Sans SC", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 
-  /* Dark palette: refined neutral charcoal + crisp sky accent */
-  --bg: #0d0f13;
-  --panel: #13161c;
-  --elevated: #1a1e26;
-  --surface: #0b0d11;
+  /* Dark palette: IPS-friendly soft slate-charcoal (not pure OLED black) */
+  --bg: #181b20;
+  --panel: #1e2229;
+  --elevated: #262b34;
+  --surface: #16191f;
   --hover: rgba(255, 255, 255, 0.055);
-  --active: rgba(56, 189, 248, 0.13);
+  --active: rgba(56, 189, 248, 0.12);
   --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --text: #e6ebf2;
-  --text-secondary: #a2b0c2;
-  --muted: #768396;
-  --accent: #38bdf8;
-  --accent-hover: #58c9fa;
-  --accent-fg: #07131d;
-  --success: #34d399;
-  --success-bg: rgba(52, 211, 153, 0.12);
-  --warning: #fbbf24;
-  --warning-bg: rgba(251, 191, 36, 0.10);
-  --warning-border: rgba(251, 191, 36, 0.28);
-  --danger: #f87171;
-  --danger-bg: rgba(248, 113, 113, 0.12);
-  --danger-border: rgba(248, 113, 113, 0.34);
-  --mark-bg: rgba(251, 191, 36, 0.28);
-  --mark-fg: #fef08a;
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
-  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.45);
-  --shadow-lg: 0 24px 68px rgba(0, 0, 0, 0.65);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text: #d5dde8;
+  --text-secondary: #a3b1c2;
+  --muted: #7d8b9e;
+  --accent: #56b6f5;
+  --accent-hover: #70c3f7;
+  --accent-fg: #0b1622;
+  --success: #45c998;
+  --success-bg: rgba(69, 201, 152, 0.10);
+  --warning: #eab348;
+  --warning-bg: rgba(234, 179, 72, 0.10);
+  --warning-border: rgba(234, 179, 72, 0.28);
+  --danger: #f07575;
+  --danger-bg: rgba(240, 117, 117, 0.12);
+  --danger-border: rgba(240, 117, 117, 0.34);
+  --mark-bg: rgba(234, 179, 72, 0.28);
+  --mark-fg: #fde68a;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.22);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.50);
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
@@ -64,24 +64,24 @@
   --panel: #ffffff;
   --elevated: #f8fafc;
   --surface: #ffffff;
-  --hover: rgba(15, 23, 42, 0.045);
-  --active: rgba(2, 132, 199, 0.10);
-  --border: rgba(15, 23, 42, 0.09);
-  --border-strong: rgba(15, 23, 42, 0.18);
+  --hover: rgba(15, 23, 42, 0.05);
+  --active: rgba(2, 132, 199, 0.11);
+  --border: rgba(15, 23, 42, 0.10);
+  --border-strong: rgba(15, 23, 42, 0.20);
   --text: #0f172a;
-  --text-secondary: #475569;
-  --muted: #64748b;
+  --text-secondary: #334155;
+  --muted: #475569;
   --accent: #0284c7;
   --accent-hover: #0369a1;
   --accent-fg: #ffffff;
   --success: #059669;
-  --success-bg: rgba(5, 150, 105, 0.10);
+  --success-bg: rgba(5, 150, 105, 0.11);
   --warning: #b45309;
   --warning-bg: #fffbeb;
   --warning-border: #fcd34d;
   --danger: #dc2626;
-  --danger-bg: rgba(220, 38, 38, 0.08);
-  --danger-border: rgba(220, 38, 38, 0.30);
+  --danger-bg: rgba(220, 38, 38, 0.09);
+  --danger-border: rgba(220, 38, 38, 0.32);
   --mark-bg: #fde68a;
   --mark-fg: #713f12;
   --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
@@ -101,6 +101,7 @@ body {
   display: flex;
   overflow: hidden;
   font-family: var(--ui-font);
+  font-size: 1.0rem;
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -115,7 +116,7 @@ small,
   color: var(--muted);
 }
 
-/* Custom subtle scrollbars */
+/* Subtle custom scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -155,7 +156,7 @@ button,
   color: var(--text);
   border-radius: var(--radius-sm);
   padding: 6px 12px;
-  font-size: 0.923rem;
+  font-size: 0.96rem;
   font-weight: 500;
   line-height: 1.25;
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
@@ -208,9 +209,9 @@ button:disabled {
 }
 
 .icon-button {
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
   padding: 0;
   flex-shrink: 0;
 }
@@ -226,6 +227,18 @@ button:disabled {
   border-color: var(--accent);
 }
 
+#sidebar-toggle[aria-expanded="true"] {
+  color: var(--text-secondary);
+  background: transparent;
+  border-color: var(--border);
+}
+
+#sidebar-toggle[aria-expanded="true"]:hover {
+  color: var(--text);
+  background: var(--hover);
+  border-color: var(--border-strong);
+}
+
 input:not([type="checkbox"]):not([type="range"]):not([type="color"]):not([type="file"]),
 select,
 textarea {
@@ -235,7 +248,7 @@ textarea {
   color: var(--text);
   padding: 6px 10px;
   max-width: 100%;
-  font-size: 0.923rem;
+  font-size: 0.96rem;
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
@@ -248,8 +261,8 @@ textarea:focus {
 }
 
 input[type="checkbox"] {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   margin: 0;
   accent-color: var(--accent);
   cursor: pointer;
@@ -272,26 +285,26 @@ summary:focus-visible,
 .checkbox-row {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   cursor: pointer;
   color: var(--text-secondary);
-  font-size: 0.923rem;
+  font-size: 1.0rem;
 }
 
 .checkbox-row.compact {
-  font-size: 0.846rem;
+  font-size: 0.96rem;
 }
 
 .toggle-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: 5px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text-secondary);
-  font-size: 0.846rem;
+  font-size: 0.96rem;
   cursor: pointer;
   user-select: none;
   transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
@@ -304,19 +317,19 @@ summary:focus-visible,
 }
 
 .toggle-chip input {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
 }
 
 /* ==================== Sidebar ==================== */
 body > aside {
-  width: 260px;
+  width: 256px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   background: var(--panel);
-  padding: 16px 12px 12px;
+  padding: 18px 14px 12px;
   border-right: 1px solid var(--border);
 }
 
@@ -324,18 +337,18 @@ body > aside {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 4px 4px;
+  padding: 0 4px 2px;
 }
 
 .logo {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  font: 700 1.25rem var(--app-font);
+  width: 34px;
+  height: 34px;
+  font: 700 1.24rem var(--app-font);
   color: var(--accent);
   background: var(--active);
-  border: 1px solid rgba(56, 189, 248, 0.25);
+  border: 1px solid rgba(86, 182, 245, 0.22);
   border-radius: var(--radius-md);
   flex-shrink: 0;
 }
@@ -346,15 +359,15 @@ body > aside {
 
 .brand-name {
   display: block;
-  font-size: 1.15rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
+  font-size: 1.16rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
 }
 
 .brand small {
   display: block;
-  font-size: 0.769rem;
+  font-size: 0.86rem;
   color: var(--muted);
   margin-top: 2px;
 }
@@ -362,12 +375,12 @@ body > aside {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
 .section-label {
-  font-size: 0.769rem;
-  font-weight: 600;
+  font-size: 0.86rem;
+  font-weight: 500;
   color: var(--muted);
   padding: 0 4px;
 }
@@ -389,7 +402,7 @@ body > aside {
   position: relative;
   display: block;
   width: 100%;
-  padding: 8px 28px 8px 24px;
+  padding: 9px 28px 9px 24px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg);
@@ -420,8 +433,8 @@ body > aside {
   right: 10px;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--muted);
-  font-size: 0.85rem;
+  color: var(--text-secondary);
+  font-size: 0.96rem;
 }
 
 .instance-picker strong,
@@ -430,32 +443,33 @@ body > aside {
 }
 
 .instance-picker strong {
-  font-size: 0.923rem;
-  font-weight: 600;
-  line-height: 1.3;
+  font-size: 0.96rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text);
 }
 
 .instance-picker small {
-  font-size: 0.769rem;
+  font-size: 0.86rem;
   color: var(--muted);
-  margin-top: 2px;
+  margin-top: 3px;
 }
 
 .instance-picker .instance-ai-name {
-  font-size: 0.769rem;
+  font-size: 0.86rem;
   color: var(--text-secondary);
 }
 
 .instance-picker .instance-live {
-  background: var(--success-bg);
-  border-color: rgba(52, 211, 153, 0.28);
+  background: var(--bg);
+  border-color: var(--border-strong);
 }
 
 .instance-live::before {
   content: "";
   position: absolute;
   left: 10px;
-  top: 14px;
+  top: 15px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -484,7 +498,7 @@ body > aside {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  width: max(100%, 290px);
+  width: max(100%, 300px);
   max-width: calc(100vw - 32px);
   max-height: 55vh;
   overflow: auto;
@@ -506,7 +520,7 @@ body > aside {
 }
 
 .instance-options .instance-choice {
-  padding-right: 40px;
+  padding-right: 42px;
 }
 
 .instance-options button[aria-current="true"] {
@@ -519,11 +533,11 @@ body > aside {
   right: 6px;
   top: 50%;
   transform: translateY(-50%);
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-secondary);
   border: 0;
   border-radius: var(--radius-sm);
 }
@@ -539,15 +553,15 @@ body > aside {
   align-items: center;
   justify-content: space-between;
   color: var(--muted);
-  font-size: 0.769rem;
-  font-weight: 600;
+  font-size: 0.86rem;
+  font-weight: 500;
   padding: 2px 4px 0;
 }
 
 .count-badge {
   font-variant-numeric: tabular-nums;
-  font-size: 0.769rem;
-  font-weight: 600;
+  font-size: 0.82rem;
+  font-weight: 500;
   color: var(--text-secondary);
   background: var(--bg);
   border: 1px solid var(--border);
@@ -569,10 +583,10 @@ body > aside {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 3px;
+  gap: 4px;
   text-align: left;
-  padding: 9px 10px;
-  margin: 0 0 3px;
+  padding: 10px 11px;
+  margin: 0 0 4px;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
@@ -589,7 +603,7 @@ body > aside {
 .session strong {
   display: flex;
   align-items: center;
-  font-size: 0.923rem;
+  font-size: 0.96rem;
   font-weight: 500;
   color: inherit;
   white-space: nowrap;
@@ -599,9 +613,9 @@ body > aside {
 
 .session small {
   display: block;
-  font-size: 0.769rem;
+  font-size: 0.86rem;
   color: var(--muted);
-  padding-left: 14px;
+  padding-left: 15px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -609,7 +623,7 @@ body > aside {
 
 .session.active {
   background: var(--active);
-  border-color: rgba(56, 189, 248, 0.28);
+  border-color: rgba(56, 189, 248, 0.30);
   color: var(--text);
 }
 
@@ -617,13 +631,17 @@ body > aside {
   font-weight: 600;
 }
 
+.session.active small {
+  color: var(--text-secondary);
+}
+
 .dot {
   display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--muted);
-  opacity: 0.55;
+  opacity: 0.6;
   margin-right: 7px;
   flex-shrink: 0;
 }
@@ -641,9 +659,9 @@ body > aside {
 }
 
 #session-error-summary {
-  padding: 5px 6px;
+  padding: 6px;
   color: var(--warning);
-  font-size: 0.846rem;
+  font-size: 0.96rem;
   font-weight: 500;
   cursor: pointer;
   border-radius: var(--radius-sm);
@@ -673,7 +691,8 @@ body > aside {
 }
 
 .connection-badge {
-  font-size: 0.769rem;
+  font-size: 0.92rem;
+  color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -687,8 +706,8 @@ body > aside {
 
 .footer-actions #connections-open {
   flex: 1;
-  font-size: 0.846rem;
-  padding: 6px 10px;
+  font-size: 0.98rem;
+  padding: 7px 10px;
 }
 
 /* ==================== Main Area ==================== */
@@ -703,15 +722,16 @@ main {
 }
 
 .topbar {
-  height: 60px;
+  min-height: 62px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 12px;
+  padding: 6px 0;
 }
 
 .session-heading {
-  min-width: 120px;
+  min-width: 140px;
   flex: 1;
   overflow: hidden;
 }
@@ -719,18 +739,20 @@ main {
 h1 {
   margin: 0;
   font-family: var(--ui-font);
-  font-size: 1.154rem;
+  font-size: 1.24rem;
   font-weight: 600;
   letter-spacing: -0.015em;
+  line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 #subtitle {
-  font-size: 0.846rem;
-  color: var(--muted);
-  margin-top: 2px;
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+  margin-top: 3px;
+  line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -755,35 +777,37 @@ h1 {
 
 .pill-count {
   font-variant-numeric: tabular-nums;
-  font-size: 0.769rem;
-  padding: 0 6px;
+  font-size: 0.88rem;
+  padding: 1px 7px;
   border-radius: 999px;
   background: var(--hover);
   color: var(--text-secondary);
 }
 
-/* Human shell toolbar */
+/* Inline human shell controls inside terminal-bar */
 #human-toolbar {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 8px 12px;
-  margin-bottom: 10px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  font-size: 0.846rem;
+  gap: 6px;
+  flex-wrap: nowrap;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
 }
 
-.toolbar-label {
-  flex: 1;
-  color: var(--text-secondary);
-  font-weight: 500;
+#human-toolbar button {
+  padding: 4px 10px;
+  font-size: 0.94rem;
+  min-height: 28px;
 }
 
 #shell-existing {
-  min-width: 190px;
+  min-width: 150px;
+  max-width: 220px;
+  padding: 3px 8px;
+  font-size: 0.94rem;
+  min-height: 28px;
 }
 
 /* Notice banners */
@@ -793,9 +817,9 @@ h1 {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 12px;
+  padding: 9px 14px;
   margin-bottom: 10px;
-  font-size: 0.846rem;
+  font-size: 0.98rem;
   border: 1px solid var(--warning-border);
   border-radius: var(--radius-md);
   background: var(--warning-bg);
@@ -828,54 +852,56 @@ h1 {
 }
 
 .terminal-bar {
-  height: 38px;
+  min-height: 38px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
+  gap: 10px;
+  padding: 4px 12px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 0.846rem;
+  color: var(--text-secondary);
+  font-size: 0.96rem;
 }
 
 .terminal-bar-left,
 .terminal-bar-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
+  flex-wrap: wrap;
 }
 
 #terminal-label {
   font-family: var(--app-font);
-  font-size: 0.846rem;
+  font-size: 0.96rem;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text);
   letter-spacing: 0.02em;
 }
 
 #gutter-toggle {
-  font-size: 0.846rem;
-  padding: 3px 8px;
+  font-size: 0.94rem;
+  padding: 4px 9px;
   border-color: transparent;
 }
 
 #gutter-toggle[aria-expanded="true"] {
   color: var(--accent);
   background: var(--active);
-  border-color: rgba(56, 189, 248, 0.25);
+  border-color: rgba(56, 189, 248, 0.28);
 }
 
 /* Stable-label read-only toggle: pressed = read-only, released = writable */
 #mode {
   font-family: var(--ui-font);
-  font-size: 0.846rem;
+  font-size: 0.96rem;
   font-weight: 600;
   line-height: 1;
-  padding: 5px 11px;
-  min-height: 26px;
+  padding: 5px 12px;
+  min-height: 28px;
   border-radius: 999px;
   gap: 6px;
 }
@@ -893,7 +919,7 @@ h1 {
 #mode[aria-pressed="true"] {
   background: var(--active);
   color: var(--accent);
-  border-color: rgba(56, 189, 248, 0.35);
+  border-color: rgba(56, 189, 248, 0.38);
 }
 
 #mode[aria-pressed="false"] {
@@ -936,7 +962,7 @@ h1 {
   overflow: hidden;
   cursor: pointer;
   outline-offset: -1px;
-  font: 0.846rem var(--app-font);
+  font: 0.9rem var(--app-font);
   color: var(--muted);
   user-select: none;
   contain: layout paint;
@@ -967,7 +993,7 @@ h1 {
   gap: 7px;
   pointer-events: auto;
   font-family: var(--app-font);
-  font-size: 0.846rem;
+  font-size: 0.88rem;
   line-height: 1;
   overflow: hidden;
 }
@@ -991,7 +1017,7 @@ h1 {
   display: block;
   flex: 1;
   min-width: 0;
-  font-size: 0.846rem;
+  font-size: 0.88rem;
   color: var(--text-secondary);
 }
 
@@ -1020,16 +1046,16 @@ h1 {
 #empty {
   margin: auto;
   padding: 40px 28px;
-  color: var(--muted);
+  color: var(--text-secondary);
   text-align: center;
-  max-width: 380px;
+  max-width: 420px;
 }
 
 .empty-icon {
   display: inline-grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 58px;
+  height: 58px;
   margin-bottom: 14px;
   border-radius: 14px;
   background: var(--panel);
@@ -1038,27 +1064,28 @@ h1 {
 }
 
 .empty-title {
-  margin: 0 0 6px;
-  font-size: 1.077rem;
+  margin: 0 0 8px;
+  font-size: 1.22rem;
   font-weight: 600;
   color: var(--text);
 }
 
 #empty small {
   display: block;
-  font-size: 0.846rem;
+  font-size: 0.98rem;
+  color: var(--text-secondary);
   line-height: 1.6;
 }
 
 #loading {
   position: absolute;
   right: 14px;
-  top: 48px;
+  top: 52px;
   background: var(--elevated);
   color: var(--accent);
   border: 1px solid var(--border-strong);
-  font-size: 0.846rem;
-  padding: 5px 11px;
+  font-size: 0.96rem;
+  padding: 6px 12px;
   border-radius: 999px;
   box-shadow: var(--shadow-sm);
 }
@@ -1126,7 +1153,7 @@ h1 {
 /* ==================== Search Panel ==================== */
 .search-panel {
   position: relative;
-  width: 390px;
+  width: 400px;
   min-width: 280px;
   max-width: min(560px, 65vw);
   flex-shrink: 0;
@@ -1161,7 +1188,7 @@ h1 {
   justify-content: space-between;
   padding: 10px 12px 10px 14px;
   border-bottom: 1px solid var(--border);
-  font-size: 0.923rem;
+  font-size: 1.08rem;
 }
 
 .search-panel #terminal-search {
@@ -1196,8 +1223,8 @@ h1 {
 }
 
 .search-nav-buttons button {
-  padding: 4px 8px;
-  font-size: 0.846rem;
+  padding: 5px 9px;
+  font-size: 0.94rem;
 }
 
 .search-filter-block {
@@ -1211,12 +1238,12 @@ h1 {
   align-items: center;
   gap: 12px;
   padding-left: 22px;
-  color: var(--muted);
-  font-size: 0.846rem;
+  color: var(--text-secondary);
+  font-size: 0.94rem;
 }
 
 .context-options input {
-  width: 54px;
+  width: 56px;
   padding: 3px 6px;
   margin: 0 3px;
 }
@@ -1229,7 +1256,7 @@ h1 {
 .panel-disclosure summary {
   cursor: pointer;
   color: var(--text-secondary);
-  font-size: 0.846rem;
+  font-size: 0.98rem;
   font-weight: 500;
   user-select: none;
 }
@@ -1237,7 +1264,7 @@ h1 {
 #task-scope-status,
 .task-scope-hint {
   color: var(--muted);
-  font-size: 0.769rem;
+  font-size: 0.9rem;
   font-weight: 400;
 }
 
@@ -1250,14 +1277,14 @@ h1 {
 
 .search-panel #filter-sources {
   width: 100%;
-  height: 72px;
-  font-size: 0.846rem;
+  height: 76px;
+  font-size: 0.94rem;
   padding: 4px;
 }
 
 #search-task-scope #task-scope-clear {
   width: 100%;
-  font-size: 0.846rem;
+  font-size: 0.94rem;
 }
 
 .search-panel #filter-panel {
@@ -1279,18 +1306,18 @@ h1 {
 #filter-streams legend {
   width: 100%;
   margin-bottom: 6px;
-  font-size: 0.769rem;
-  color: var(--muted);
+  font-size: 0.92rem;
+  color: var(--text-secondary);
 }
 
 .stream-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
+  padding: 4px 9px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  font-size: 0.769rem;
+  font-size: 0.9rem;
   color: var(--text-secondary);
   cursor: pointer;
 }
@@ -1302,15 +1329,15 @@ h1 {
 }
 
 .stream-chip input {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
 }
 
 .filter-text-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 0.846rem;
+  font-size: 0.96rem;
   color: var(--text-secondary);
 }
 
@@ -1321,25 +1348,25 @@ h1 {
 
 .filter-buttons button {
   flex: 1;
-  font-size: 0.846rem;
+  font-size: 0.96rem;
 }
 
 .search-meta-bar {
-  padding: 8px 14px;
+  padding: 9px 14px;
   border-bottom: 1px solid var(--border);
   background: var(--elevated);
 }
 
 #search-status {
-  font-size: 0.846rem;
+  font-size: 0.96rem;
   font-weight: 500;
   color: var(--accent);
-  min-height: 18px;
+  min-height: 20px;
 }
 
 #search-range {
-  font-size: 0.769rem;
-  color: var(--muted);
+  font-size: 0.9rem;
+  color: var(--text-secondary);
   margin: 2px 0 0;
 }
 
@@ -1387,7 +1414,7 @@ h1 {
 }
 
 .search-result-meta {
-  font-size: 0.769rem;
+  font-size: 0.88rem;
   color: var(--muted);
   font-family: var(--app-font);
   white-space: nowrap;
@@ -1398,7 +1425,7 @@ h1 {
 
 .search-result-text {
   font-family: var(--app-font);
-  font-size: 0.846rem;
+  font-size: 0.96rem;
   line-height: 1.45;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1420,11 +1447,11 @@ h1 {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 34px;
+  height: 38px;
   flex-shrink: 0;
-  font-size: 0.846rem;
-  color: var(--muted);
-  padding: 0 2px;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  padding: 4px 2px 0;
 }
 
 #status {
@@ -1437,19 +1464,19 @@ h1 {
 
 #projection-status {
   color: var(--warning);
-  font-size: 0.769rem;
+  font-size: 0.88rem;
 }
 
 #follow-tail {
   border-color: transparent;
-  padding: 3px 8px;
-  font-size: 0.846rem;
+  padding: 4px 9px;
+  font-size: 0.9rem;
 }
 
 #receipt-details {
-  font-size: 0.769rem;
+  font-size: 0.86rem;
   color: var(--muted);
-  padding: 0 2px;
+  padding: 2px 2px 0;
 }
 
 #receipt-details summary {
@@ -1460,7 +1487,7 @@ h1 {
 }
 
 #receipt-details summary:hover {
-  color: var(--text-secondary);
+  color: var(--text);
 }
 
 #receipt-details pre {
@@ -1470,7 +1497,7 @@ h1 {
   overflow: auto;
   white-space: pre-wrap;
   font-family: var(--app-font);
-  font-size: 0.769rem;
+  font-size: 0.9rem;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -1481,9 +1508,9 @@ h1 {
 #history-drawer {
   position: absolute;
   right: 16px;
-  top: 60px;
-  bottom: 44px;
-  width: 340px;
+  top: 66px;
+  bottom: 46px;
+  width: 360px;
   z-index: 20;
   background: var(--panel);
   border: 1px solid var(--border-strong);
@@ -1499,8 +1526,8 @@ h1 {
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--border);
-  padding: 10px 12px 10px 14px;
-  font-size: 0.923rem;
+  padding: 11px 12px 11px 16px;
+  font-size: 1.08rem;
 }
 
 .tasks {
@@ -1517,11 +1544,11 @@ h1 {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 5px;
+  gap: 6px;
   text-align: left;
   background: var(--bg);
   color: var(--text);
-  padding: 10px 12px;
+  padding: 11px 13px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   font-weight: 400;
@@ -1540,7 +1567,7 @@ h1 {
 }
 
 .tasks strong {
-  font-size: 0.846rem;
+  font-size: 0.98rem;
   color: var(--text-secondary);
   font-weight: 600;
   white-space: nowrap;
@@ -1549,8 +1576,8 @@ h1 {
 }
 
 .tasks small {
-  font-size: 0.769rem;
-  padding: 1px 7px;
+  font-size: 0.88rem;
+  padding: 2px 8px;
   border-radius: 999px;
   background: var(--hover);
   color: var(--text-secondary);
@@ -1583,7 +1610,7 @@ h1 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font: 0.846rem/1.45 var(--app-font);
+  font: 0.98rem/1.45 var(--app-font);
   color: var(--text);
 }
 
@@ -1591,13 +1618,14 @@ h1 {
   padding: 28px 16px;
   text-align: center;
   color: var(--muted);
-  font-size: 0.846rem;
+  font-size: 0.98rem;
 }
 
 /* ==================== Dialogs ==================== */
 dialog {
-  width: min(960px, 94vw);
-  height: min(700px, 90vh);
+  width: min(980px, 94vw);
+  height: min(720px, 90vh);
+  margin: auto;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border-strong);
@@ -1622,21 +1650,22 @@ dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 20px;
+  padding: 16px 22px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 
 .appearance-heading h2 {
-  font-size: 1.154rem;
+  font-size: 1.3rem;
   font-weight: 600;
   margin: 0;
 }
 
 .appearance-heading small {
   display: block;
-  font-size: 0.846rem;
-  margin-top: 2px;
+  font-size: 0.96rem;
+  color: var(--text-secondary);
+  margin-top: 3px;
 }
 
 /* Settings dialog */
@@ -1647,7 +1676,7 @@ dialog::backdrop {
 }
 
 .settings-nav {
-  width: 176px;
+  width: 184px;
   flex-shrink: 0;
   padding: 14px 10px;
   border-right: 1px solid var(--border);
@@ -1662,8 +1691,8 @@ dialog::backdrop {
   background: transparent;
   color: var(--text-secondary);
   border-color: transparent;
-  padding: 9px 12px;
-  font-size: 0.923rem;
+  padding: 10px 12px;
+  font-size: 1.04rem;
 }
 
 .settings-nav button:hover {
@@ -1680,7 +1709,7 @@ dialog::backdrop {
 .settings-nav small {
   margin-top: auto;
   padding: 8px 12px 2px;
-  font-size: 0.769rem;
+  font-size: 0.88rem;
   color: var(--muted);
 }
 
@@ -1693,7 +1722,7 @@ dialog::backdrop {
 
 .appearance-body h3 {
   margin: 0 0 10px;
-  font-size: 0.923rem;
+  font-size: 1.06rem;
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -1714,7 +1743,7 @@ dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 13px 16px;
+  padding: 14px 16px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -1728,20 +1757,20 @@ dialog::backdrop {
 
 .setting-info strong {
   display: block;
-  font-size: 0.923rem;
+  font-size: 1.05rem;
   font-weight: 500;
   color: var(--text);
 }
 
 .setting-info span {
   display: block;
-  font-size: 0.769rem;
+  font-size: 0.92rem;
   color: var(--muted);
-  margin-top: 2px;
+  margin-top: 3px;
 }
 
 .setting-row select {
-  width: 170px;
+  width: 176px;
 }
 
 .range-control,
@@ -1753,20 +1782,20 @@ dialog::backdrop {
 }
 
 .setting-row input[type="number"] {
-  width: 88px;
+  width: 92px;
 }
 
 .setting-row output {
   font-family: var(--app-font);
-  font-size: 0.846rem;
-  width: 38px;
+  font-size: 0.98rem;
+  width: 44px;
   text-align: right;
   color: var(--text-secondary);
 }
 
 .setting-row .unit {
-  font-size: 0.846rem;
-  color: var(--muted);
+  font-size: 0.96rem;
+  color: var(--text-secondary);
 }
 
 .section-header-row {
@@ -1778,10 +1807,10 @@ dialog::backdrop {
 }
 
 .section-desc {
-  font-size: 0.846rem;
-  color: var(--muted);
+  font-size: 0.96rem;
+  color: var(--text-secondary);
   margin: 4px 0 0;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 .appearance-actions {
@@ -1833,9 +1862,9 @@ dialog::backdrop {
 .highlight-rule-field {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  font-size: 0.769rem;
-  color: var(--muted);
+  gap: 4px;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
 }
 
 .highlight-rule-field.grow {
@@ -1844,7 +1873,7 @@ dialog::backdrop {
 }
 
 .highlight-rule input[data-field="name"] {
-  width: 112px;
+  width: 120px;
 }
 
 .highlight-rule input[data-field="pattern"] {
@@ -1855,12 +1884,12 @@ dialog::backdrop {
 .color-input-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
 
 .color-swatch {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border: 1px solid var(--border-strong);
   border-radius: 5px;
@@ -1871,9 +1900,9 @@ dialog::backdrop {
 
 .highlight-rule input[data-field="foreground"],
 .highlight-rule input[data-field="background"] {
-  width: 104px;
+  width: 112px;
   font-family: var(--app-font);
-  font-size: 0.846rem;
+  font-size: 0.94rem;
 }
 
 .highlight-rule-actions {
@@ -1884,8 +1913,8 @@ dialog::backdrop {
 }
 
 .highlight-rule-actions button {
-  padding: 4px 8px;
-  font-size: 0.769rem;
+  padding: 5px 9px;
+  font-size: 0.9rem;
 }
 
 .preview-block {
@@ -1894,9 +1923,9 @@ dialog::backdrop {
 
 .preview-label {
   display: block;
-  font-size: 0.769rem;
+  font-size: 0.92rem;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--text-secondary);
   margin-bottom: 6px;
 }
 
@@ -1909,17 +1938,23 @@ dialog::backdrop {
 }
 
 #highlight-status {
-  font-size: 0.846rem;
+  font-size: 0.96rem;
   color: var(--accent);
   white-space: pre-wrap;
   margin: 12px 0 0;
-  min-height: 18px;
+  min-height: 20px;
 }
 
-/* Instance rename dialog */
+/* Instance rename dialog: fit-content + block prevents full-viewport modal stretch */
 #instance-name-dialog {
-  height: auto;
-  width: min(440px, 92vw);
+  width: min(460px, 92vw);
+  height: fit-content;
+  max-height: calc(100vh - 48px);
+  margin: auto;
+}
+
+#instance-name-dialog[open] {
+  display: block;
 }
 
 #instance-name-dialog form {
@@ -1928,33 +1963,33 @@ dialog::backdrop {
 }
 
 .dialog-form-body {
-  padding: 18px 20px 20px;
+  padding: 18px 22px 20px;
 }
 
 .dialog-form-body .field span {
-  font-size: 0.846rem;
+  font-size: 0.98rem;
   font-weight: 500;
   color: var(--text-secondary);
 }
 
 .field-hint {
-  font-size: 0.769rem;
+  font-size: 0.92rem;
   color: var(--muted);
   margin: 8px 0 0;
 }
 
 #instance-name-error {
-  font-size: 0.846rem;
+  font-size: 0.96rem;
   color: var(--danger);
   white-space: pre-wrap;
   margin: 8px 0 0;
 }
 
-/* Connections dialog */
+/* Connections dialog: independent scroll for list & detail panes */
 .connections-body {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   padding: 16px 20px 20px;
   display: flex;
   flex-direction: column;
@@ -1962,9 +1997,10 @@ dialog::backdrop {
 }
 
 #connections-status {
+  flex-shrink: 0;
   white-space: pre-wrap;
-  color: var(--muted);
-  font-size: 0.846rem;
+  color: var(--text-secondary);
+  font-size: 0.96rem;
 }
 
 #connections-status:empty {
@@ -1972,10 +2008,21 @@ dialog::backdrop {
 }
 
 .connections-layout {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: minmax(240px, 1fr) minmax(300px, 1.45fr);
+  grid-template-columns: minmax(250px, 1fr) minmax(320px, 1.45fr);
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+.connections-list-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 6px;
 }
 
 .connection-item {
@@ -1989,7 +2036,7 @@ dialog::backdrop {
   color: var(--text);
   border: 1px solid var(--border);
   margin-bottom: 8px;
-  padding: 11px 13px;
+  padding: 12px 14px;
   border-radius: var(--radius-md);
   font-weight: 400;
   overflow-wrap: anywhere;
@@ -2006,24 +2053,24 @@ dialog::backdrop {
 }
 
 .connection-item strong {
-  font-size: 0.923rem;
+  font-size: 1.05rem;
   font-weight: 600;
 }
 
 .connection-item-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.769rem;
+  gap: 7px;
+  font-size: 0.9rem;
   color: var(--text-secondary);
 }
 
 .proto-badge {
   display: inline-block;
-  padding: 1px 6px;
+  padding: 1px 7px;
   border-radius: 4px;
   font-family: var(--app-font);
-  font-size: 0.72rem;
+  font-size: 0.85rem;
   font-weight: 600;
   background: var(--hover);
   color: var(--accent);
@@ -2031,27 +2078,30 @@ dialog::backdrop {
 }
 
 .connection-item small {
-  font-size: 0.769rem;
+  font-size: 0.9rem;
   color: var(--muted);
 }
 
 #connection-detail {
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 16px 18px;
+  padding: 16px 20px;
 }
 
 #connection-detail h3 {
   margin: 0 0 12px;
-  font-size: 1.077rem;
+  font-size: 1.2rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 #connection-detail h4 {
   margin: 16px 0 8px;
-  font-size: 0.846rem;
+  font-size: 0.98rem;
   font-weight: 600;
   color: var(--text-secondary);
   padding-top: 12px;
@@ -2060,10 +2110,10 @@ dialog::backdrop {
 
 #connection-detail dl {
   display: grid;
-  grid-template-columns: 100px minmax(0, 1fr);
-  gap: 7px 12px;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 8px 12px;
   margin: 0 0 10px;
-  font-size: 0.846rem;
+  font-size: 0.98rem;
 }
 
 #connection-detail dt {
@@ -2082,19 +2132,19 @@ dialog::backdrop {
 
 .connection-show {
   display: inline-flex;
-  gap: 7px;
+  gap: 8px;
   align-items: center;
   margin-top: 10px;
-  padding: 6px 10px;
+  padding: 7px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--panel);
-  font-size: 0.846rem;
+  font-size: 0.98rem;
   cursor: pointer;
 }
 
 .connection-password-history p {
-  font-size: 0.846rem;
+  font-size: 0.96rem;
   font-family: var(--app-font);
   margin: 4px 0;
   white-space: pre-wrap;
@@ -2115,7 +2165,7 @@ dialog::backdrop {
 }
 
 #connections-dialog p {
-  font-size: 0.846rem;
+  font-size: 0.96rem;
   line-height: 1.55;
   margin: 8px 0;
 }
@@ -2124,7 +2174,7 @@ dialog::backdrop {
 .terminal-context-menu {
   position: fixed;
   z-index: 100;
-  min-width: 170px;
+  min-width: 180px;
   padding: 5px;
   background: var(--panel);
   border: 1px solid var(--border-strong);
@@ -2139,8 +2189,8 @@ dialog::backdrop {
   background: transparent;
   color: var(--text);
   border: 0;
-  padding: 7px 10px;
-  font-size: 0.846rem;
+  padding: 8px 11px;
+  font-size: 0.98rem;
   font-weight: 400;
 }
 
@@ -2161,7 +2211,7 @@ dialog::backdrop {
 
 @media (max-width: 1100px) {
   body > aside {
-    width: 224px;
+    width: 236px;
   }
   main {
     padding: 0 12px 6px;
@@ -2192,12 +2242,12 @@ dialog::backdrop {
 
 @media (max-width: 760px) {
   body > aside {
-    width: 196px;
+    width: 204px;
     padding: 12px 8px;
   }
   .topbar {
     height: auto;
-    min-height: 58px;
+    min-height: 60px;
     padding: 8px 0;
     flex-wrap: wrap;
   }
@@ -2206,7 +2256,7 @@ dialog::backdrop {
     justify-content: flex-end;
   }
   .settings-nav {
-    width: 132px;
+    width: 140px;
   }
   .appearance-body {
     padding: 16px;
@@ -2216,7 +2266,16 @@ dialog::backdrop {
     align-items: flex-start;
     gap: 10px;
   }
+  .connections-body {
+    overflow: auto;
+  }
   .connections-layout {
     grid-template-columns: 1fr;
+    overflow: visible;
+  }
+  .connections-list-col,
+  #connection-detail {
+    overflow: visible;
+    height: auto;
   }
 }

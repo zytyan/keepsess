@@ -1,5 +1,5 @@
 'use strict';
-const DARK_TERMINAL_THEME={background:'#0b0d11',foreground:'#e6ebf2',cursor:'#38bdf8',selectionBackground:'#264663',black:'#5c6778',red:'#f87171',green:'#34d399',yellow:'#fbbf24',blue:'#60a5fa',magenta:'#d3a6ff',cyan:'#38bdf8',white:'#e6ebf2',brightBlack:'#8b98ab',brightRed:'#fca5a5',brightGreen:'#6ee7b7',brightYellow:'#fde68a',brightBlue:'#93c5fd',brightMagenta:'#e5c9ff',brightCyan:'#7dd3fc',brightWhite:'#ffffff'};
+const DARK_TERMINAL_THEME={background:'#16191f',foreground:'#d5dde8',cursor:'#56b6f5',selectionBackground:'#2c4a66',black:'#5c6778',red:'#f07575',green:'#45c998',yellow:'#eab348',blue:'#6cb0f5',magenta:'#d3a6ff',cyan:'#56c2e6',white:'#d5dde8',brightBlack:'#8a96a8',brightRed:'#f6a0a0',brightGreen:'#78ddb6',brightYellow:'#f5d07a',brightBlue:'#99c9fa',brightMagenta:'#e5c9ff',brightCyan:'#8ad8f2',brightWhite:'#eef3f8'};
 const TERMINAL_APPEARANCE={theme:DARK_TERMINAL_THEME,minimumContrastRatio:4.5,allowProposedApi:true};
 let appearance={enabled:false,rules:[]},appearanceDefaults=appearance;
 const terminalHighlights=new Set();

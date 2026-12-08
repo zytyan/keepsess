@@ -82,15 +82,6 @@
       </div>
     </header>
 
-    <div id="human-toolbar" hidden>
-      <span class="toolbar-label">交互式 Shell</span>
-      <button id="shell-start" type="button" class="btn-primary">启动登录 Shell</button>
-      <select id="shell-existing" aria-label="切换到已有交互终端">
-        <option value="">切换到已有 Shell…</option>
-      </select>
-      <button id="shell-end" type="button" class="quiet btn-danger-ghost" disabled>结束 Shell</button>
-    </div>
-
     <div id="backspace-hint" class="notice-banner" role="status" hidden>
       <span>退格键似乎未生效，可尝试切换为 BS 或 DEL。</span>
       <button id="choose-backspace" type="button" class="quiet">切换设置</button>
@@ -106,6 +97,13 @@
             <button id="gutter-toggle" type="button" class="quiet" title="展开或收起输出来源与接收时间" aria-expanded="false">来源与时间</button>
           </div>
           <div class="terminal-bar-right">
+            <div id="human-toolbar" hidden>
+              <button id="shell-start" type="button" class="btn-primary">启动登录 Shell</button>
+              <select id="shell-existing" aria-label="切换到已有交互终端">
+                <option value="">切换到已有 Shell…</option>
+              </select>
+              <button id="shell-end" type="button" class="quiet btn-danger-ghost" disabled>结束 Shell</button>
+            </div>
             <button id="mode" type="button" aria-pressed="true" title="当前为只读模式，点击解锁输入" disabled>只读</button>
           </div>
         </div>
