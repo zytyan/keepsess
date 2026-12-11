@@ -538,9 +538,15 @@ func Tools() []any {
 // output writer owns stdout; a blocked consumer ends Serve within WriteLimit.
 // A stream cannot deliver past a non-reading peer, so the process must exit.
 func (s *Server) Serve(parent context.Context, in io.Reader, out io.Writer) error {
+	return s.serve(parent, in, out, true)
+}
+
+func (s *Server) serve(parent context.Context, in io.Reader, out io.Writer, closeManager bool) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	defer s.Manager.CloseAll()
+	if closeManager {
+		defer s.Manager.CloseAll()
+	}
 	type line struct {
 		b   []byte
 		err error

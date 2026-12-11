@@ -60,9 +60,28 @@ with Keepsess() as ks:
 
 异步程序使用 `async with AsyncKeepsess() as ks`，并 `await ks.*()`。同步客户端支持跨线程调用；异步客户端应在同一事件循环中使用。
 
+### 直连正在运行的 AI / `keepsess serve` 实例
+
+当 AI 已经通过 MCP 持有远端会话（例如独占串口 Console 或多跳跳板后的交换机/防火墙），且需要低延迟循环交互（如启动时连续发送 `Ctrl+B` 进 BIOS/BootROM）或自定义编排时，Python 可以直接 attach 到该 `keepsess serve` 实例（不依赖 Web daemon）：
+
+```python
+from keepsess import Keepsess
+
+with Keepsess.attach("<instance_id>") as ks:
+    # 复用宿主进程中已有的 session，无需重新认证或抢占串口
+    for _ in range(30):
+        res = ks.send_text(session="s1", data="\x02",
+                           read_total_timeout_ms=300, read_idle_timeout_ms=100)
+        if "Boot Menu" in res.output:
+            break
+# 退出 with 仅断开 Python 本地连接，不会关闭宿主进程或其远端会话
+```
+
+异步程序使用 `async with AsyncKeepsess.attach("<instance_id>") as ks`。宿主进程默认监听本机随机回环端口，并将地址和随机令牌以 `0600` 权限写入 `~/.keepsess/instances/<instance_id>.json`（令牌不进入 MCP 上下文）；如需关闭本机 attach，可在 `~/.keepsess.toml` 中设置 `[attach] enabled = false`。
+
 ## 关键约定
 
-- 每个客户端持有一个长期运行的 `keepsess serve`，自行建连，不接管 AI 现有会话。使用上下文管理器，或显式 `close()`；关闭连接不保证远端程序退出。
+- 默认每个客户端持有一个长期运行的 `keepsess serve` 并自行建连；如需复用本机运行中的 `keepsess serve`（如 AI 持有的独占串口或跳板会话），使用 `Keepsess.attach(instance_id)` 直连。使用上下文管理器，或显式 `close()`；关闭连接不保证远端程序退出。
 - 参数名、毫秒单位、执行语义和 MCP 一致，配置保持顶层。`None` 表示省略；`False`、`0`、空字符串原样发送。connect/configure 修改默认值，操作参数只影响本次。
 - 返回值支持 `conn.session`、`result.peer.server`、`config.config.read_only` 等点语法；`to_dict()` 保留服务端实际字段，未知字段存入 `extra`。
 - `ToolError.result` 保留完整类型化结果；远端非零退出码本身不抛出工具异常。`exit_code=None` 不代表成功，空输出不代表没有执行。

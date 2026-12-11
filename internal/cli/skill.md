@@ -10,6 +10,17 @@ or run `keepsess source`. For Python scripts, use the companion `keepsess-python
 skill. From the target project run `python /path/to/checkout/python/keepsess_sdk.py install`
 to install the SDK and skill. Later, `python -m keepsess source` shows the SDK’s
 build repository and `python -m keepsess update` refreshes both from it.
+When low-latency loops or complex orchestration are needed on an active session
+(such as repeated `Ctrl+B` during device boot to enter BIOS/BootROM on an exclusive
+console or jump session), a local Python script can attach directly to this running
+`keepsess serve` process with `Keepsess.attach(instance_id)` (or `AsyncKeepsess.attach`)
+without going through the Web daemon or re-authenticating; attached clients share
+the same sessions, cursors and busy/read_only guards, and closing an attached Python
+client never closes this instance or its retained sessions (avoid calling `close_all`
+from an attached script unless intentionally closing all host sessions). Pass only
+`instance_id` from `initialize._meta` or `list`—the private local attach token in
+`~/.keepsess/instances/<instance_id>.json` never enters MCP output. Set
+`[attach] enabled = false` in `~/.keepsess.toml` to disable local attach.
 
 ## Quick reference — API contract 2
 
@@ -130,7 +141,7 @@ the page when hidden, switched or closed. No credential values enter preferences
 Telnet credentials can be entered manually for reference only, without sending
 input or changing reconnect options; never infer login success or passwords from
 terminal output. Password input left blank preserves its saved value; an explicit
-checkbox clears it. Old records are not reconstructed. Never publish connection records, history, `.keepsess.toml`, or the daemon
+checkbox clears it. Old records are not reconstructed. Never publish connection records, history, `.keepsess.toml`, `~/.keepsess/instances/` attach descriptors, or the daemon
 runtime token. `[history] dir` changes location; `max_bytes` enables a capacity
 guard (0 means unlimited disk capacity; the guard never automatically deletes archives). Recording failures/gaps do not block remote
 connections. `[web] enabled=false` disables registration/terminal history for this Agent; private successful-connection

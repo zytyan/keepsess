@@ -34,6 +34,9 @@ type Config struct {
 		Dir      string `toml:"dir"`
 		MaxBytes int64  `toml:"max_bytes"`
 	} `toml:"history"`
+	Attach struct {
+		Enabled bool `toml:"enabled"`
+	} `toml:"attach"`
 	Home string `toml:"-"`
 }
 
@@ -85,6 +88,7 @@ func LoadHome(home string) (Config, error) {
 	c.Web.Enabled = true
 	c.Web.Listen = "127.0.0.1:8765"
 	c.Web.BasePath = "/"
+	c.Attach.Enabled = true
 	p := filepath.Join(home, ".keepsess.toml")
 	b, err := readConfigFile(p)
 	if os.IsNotExist(err) {

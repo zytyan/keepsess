@@ -187,7 +187,13 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errout io.Writer
 			return errors.New("usage: keepsess daemon run|status|stop|upgrade")
 		}
 	case "serve":
-		cfg, err := settings.Load()
+		var cfg settings.Config
+		var err error
+		if home := os.Getenv("KEEPSESS_SETTINGS_HOME"); home != "" {
+			cfg, err = settings.LoadHome(home)
+		} else {
+			cfg, err = settings.Load()
+		}
 		if err != nil {
 			return err
 		}
@@ -270,6 +276,14 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errout io.Writer
 			}
 			defer a.Close()
 			s.Audit = a
+		}
+		if cfg.Attach.Enabled {
+			al, e := s.StartAttach(ctx, cfg.RuntimeDir())
+			if e != nil {
+				fmt.Fprintln(errout, "keepsess local attach unavailable:", e)
+			} else {
+				defer al.Close()
+			}
 		}
 		return s.Serve(ctx, in, out)
 	default:

@@ -202,3 +202,20 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
         await self.client.exec(command='stop-reading')
         with self.assertRaises(TransportError):
             await asyncio.wait_for(self.client.exec(command='x' * 1_000_000), 8)
+
+
+class AttachValidationTests(unittest.TestCase):
+    def test_attach_rejects_invalid_arguments(self):
+        with self.assertRaises(ValueError):
+            Keepsess(binary='keepsess', instance='abc123')
+        with self.assertRaises(ValueError):
+            Keepsess.attach('../escape')
+        with self.assertRaises(ValueError):
+            Keepsess(runtime_dir='/tmp')
+
+    def test_attach_missing_descriptor_raises_transport_error(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(TransportError):
+                with Keepsess.attach('nonexistent123', runtime_dir=tmp):
+                    pass

@@ -222,3 +222,80 @@ class EngineTests(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline)
             time.sleep(0.05)
         self.assertEqual(record['name'], 'Python-visible')
+
+    def test_attach_directly_to_running_instance_without_daemon(self):
+        # Simulates an AI keepsess serve process holding an exclusive Telnet console
+        # while Python attaches directly (with web daemon disabled) to loop Ctrl+B
+        # into Boot Menu, then disconnects without closing the host session.
+        listener = socket.socket()
+        self.addCleanup(listener.close)
+        listener.bind(('127.0.0.1', 0))
+        listener.listen()
+        listener.settimeout(5)
+        ctrl_b_count = 0
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def bios_console():
+            nonlocal ctrl_b_count
+            conn, _ = listener.accept()
+            with conn:
+                conn.settimeout(5)
+                conn.sendall(b'Booting... Press Ctrl+B to enter Boot Menu\r\n')
+                while True:
+                    chunk = conn.recv(256)
+                    if not chunk:
+                        return
+                    ctrl_b_count += chunk.count(b'\x02')
+                    if ctrl_b_count >= 2:
+                        conn.sendall(b'Boot Menu>\r\n')
+                        release.wait(5)
+                        return
+
+        thread = threading.Thread(target=bios_console, daemon=True)
+        thread.start()
+
+        host = self.client()
+        conn = host.connect(protocol='telnet', host='127.0.0.1',
+                            port=listener.getsockname()[1], mode='stream', name='dut-console')
+        self.assertTrue(conn.connected)
+        runtime_dir = Path(self.home.name, '.keepsess')
+
+        with Keepsess.attach(host.meta.instance_id, runtime_dir=runtime_dir) as py:
+            self.assertEqual(py.meta.instance_id, host.meta.instance_id)
+            sessions = py.list().sessions
+            self.assertEqual(len(sessions), 1)
+            self.assertEqual(sessions[0].name, 'dut-console')
+
+            # Tight local Ctrl+B loop until Boot Menu prompt appears.
+            output = ''
+            for _ in range(10):
+                res = py.send_text(session='dut-console', data='\x02',
+                                   read_total_timeout_ms=500, read_idle_timeout_ms=100)
+                output += res.output
+                if 'Boot Menu>' in output:
+                    break
+            self.assertIn('Boot Menu>', output)
+            py.configure(instance_name='BIOS-recovered')
+
+        # Attached Python client closed; host process and its Telnet session stay alive.
+        host_list = host.list()
+        self.assertEqual(host_list.instance_name, 'BIOS-recovered')
+        self.assertEqual(len(host_list.sessions), 1)
+        self.assertTrue(host_list.sessions[0].connected)
+
+        # Async attach also works against the same host.
+        async def check_async():
+            async with AsyncKeepsess.attach(host.meta.instance_id, runtime_dir=runtime_dir) as apy:
+                listed = await apy.list()
+                self.assertEqual(listed.instance_name, 'BIOS-recovered')
+                self.assertEqual(len(listed.sessions), 1)
+        asyncio.run(check_async())
+        release.set()
+        thread.join(timeout=5)
+
+    def test_attach_disabled_by_config(self):
+        Path(self.home.name, '.keepsess.toml').write_text('[web]\nenabled = false\n[attach]\nenabled = false\n')
+        host = self.client()
+        desc = Path(self.home.name, '.keepsess', 'instances', f'{host.meta.instance_id}.json')
+        self.assertFalse(desc.exists())

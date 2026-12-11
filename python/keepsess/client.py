@@ -50,9 +50,24 @@ class AsyncKeepsess(AsyncMethods):
     def __init__(self, binary: str | os.PathLike[str] | None = None, *,
                  rpc_timeout: float = 125, startup_timeout: float = 15,
                  command: Sequence[str] | None = None,
-                 env: Mapping[str, str] | None = None):
+                 env: Mapping[str, str] | None = None,
+                 instance: str | None = None,
+                 runtime_dir: str | os.PathLike[str] | None = None):
         self._transport = Transport(binary, rpc_timeout=rpc_timeout,
-                                    startup_timeout=startup_timeout, command=command, env=env)
+                                    startup_timeout=startup_timeout, command=command, env=env,
+                                    instance=instance, runtime_dir=runtime_dir)
+
+    @classmethod
+    def attach(cls, instance: str, *,
+               runtime_dir: str | os.PathLike[str] | None = None,
+               rpc_timeout: float = 125, startup_timeout: float = 15) -> AsyncKeepsess:
+        """Attach directly to a running local keepsess serve process by instance_id.
+
+        Closing an attached client disconnects only this client; it never closes
+        the host process or its retained SSH/Telnet sessions.
+        """
+        return cls(instance=instance, runtime_dir=runtime_dir,
+                   rpc_timeout=rpc_timeout, startup_timeout=startup_timeout)
 
     @property
     def server_info(self) -> Record:
@@ -97,13 +112,28 @@ class Keepsess(SyncMethods):
     def __init__(self, binary: str | os.PathLike[str] | None = None, *,
                  rpc_timeout: float = 125, startup_timeout: float = 15,
                  command: Sequence[str] | None = None,
-                 env: Mapping[str, str] | None = None):
+                 env: Mapping[str, str] | None = None,
+                 instance: str | None = None,
+                 runtime_dir: str | os.PathLike[str] | None = None):
         self._transport = Transport(binary, rpc_timeout=rpc_timeout,
-                                    startup_timeout=startup_timeout, command=command, env=env)
+                                    startup_timeout=startup_timeout, command=command, env=env,
+                                    instance=instance, runtime_dir=runtime_dir)
         self._lock = threading.Lock()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
         self._closed = False
+
+    @classmethod
+    def attach(cls, instance: str, *,
+               runtime_dir: str | os.PathLike[str] | None = None,
+               rpc_timeout: float = 125, startup_timeout: float = 15) -> Keepsess:
+        """Attach directly to a running local keepsess serve process by instance_id.
+
+        Closing an attached client disconnects only this client; it never closes
+        the host process or its retained SSH/Telnet sessions.
+        """
+        return cls(instance=instance, runtime_dir=runtime_dir,
+                   rpc_timeout=rpc_timeout, startup_timeout=startup_timeout)
 
     @property
     def server_info(self) -> Record:
