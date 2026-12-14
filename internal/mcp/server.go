@@ -24,10 +24,14 @@ const WriteLimit = 3 * time.Second
 
 type Audit interface{ Record(any) error }
 type Server struct {
-	Manager  *core.Manager
-	Audit    Audit
-	WebInfo  func() any
-	Profiles map[string]core.Options
+	// Restore runs exclusively against all tool calls, including local attach.
+	Restore   func(context.Context, string) error
+	calls     sync.RWMutex
+	bindingMu sync.RWMutex
+	Manager   *core.Manager
+	Audit     Audit
+	WebInfo   func() any
+	Profiles  map[string]core.Options
 }
 type message struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -72,45 +76,105 @@ func normalizeToolValue(v any, e error) (any, bool) {
 	}
 	return v, bad
 }
-func toolResult(v any, e error) any {
-	v, bad := normalizeToolValue(v, e)
-	b, _ := json.Marshal(v)
-	return map[string]any{"content": []any{map[string]any{"type": "text", "text": string(b)}}, "structuredContent": v, "isError": bad}
+
+// SetInstance publishes the manager and its Web identity together. Only the
+// owner of the stdio service can replace them, while restore holds calls.
+func (s *Server) SetInstance(manager *core.Manager, webInfo func() any) {
+	s.bindingMu.Lock()
+	s.Manager, s.WebInfo = manager, webInfo
+	s.bindingMu.Unlock()
 }
-func (s *Server) call(ctx context.Context, p json.RawMessage) any {
-	v, err, name, patch := s.callInner(ctx, p)
-	v, _ = normalizeToolValue(v, err)
-	if r, ok := v.(core.Result); ok {
-		if s.Manager != nil {
-			r.InstanceID = s.Manager.InstanceID()
+
+func (s *Server) manager() *core.Manager {
+	s.bindingMu.RLock()
+	defer s.bindingMu.RUnlock()
+	return s.Manager
+}
+
+func (s *Server) toolResult(v any, e error) any {
+	v, bad := normalizeToolValue(v, e)
+	result := map[string]any{"isError": bad}
+	if m := s.manager(); m != nil {
+		id := m.InstanceID()
+		switch r := v.(type) {
+		case core.Result:
+			r.InstanceID = id
+			v = r
+		case core.ConfigResult:
+			r.InstanceID = id
+			v = r
+		case map[string]any:
+			r = maps.Clone(r)
+			v = r
+			r["instance_id"] = id
+		case []any:
+			// Contract 2 tunnel_list is an array, including when empty.
+			result["_meta"] = map[string]any{"instance_id": id}
+			for _, item := range r {
+				if row, ok := item.(map[string]any); ok {
+					row["instance_id"] = id
+				}
+			}
 		}
+	}
+	b, _ := json.Marshal(v)
+	result["content"] = []any{map[string]any{"type": "text", "text": string(b)}}
+	result["structuredContent"] = v
+	return result
+}
+
+type callArgs struct {
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments"`
+	Meta      json.RawMessage `json:"_meta,omitempty"`
+}
+type attachedClient struct{}
+
+const restoreHint = "This instance is empty. If the Agent restarted, use restore(instance_id=...) with the previous ID from earlier tool results, then inspect the disconnected sessions. Otherwise use connect for a new session. Never guess an ID or replay input."
+
+func (s *Server) call(ctx context.Context, p json.RawMessage) any {
+	var args callArgs
+	if err := strict(p, &args); err != nil {
+		return s.toolResult(nil, err)
+	}
+	if args.Name == "restore" {
+		if ctx.Value(attachedClient{}) != nil {
+			return s.toolResult(nil, errors.New("restore requires the owning stdio client; attached clients share its identity"))
+		}
+		if !s.calls.TryLock() {
+			return s.toolResult(nil, errors.New("busy: another tool call is active; restore did not change the instance"))
+		}
+		defer s.calls.Unlock()
+	} else {
+		if !s.calls.TryRLock() {
+			return s.toolResult(nil, errors.New("busy: instance restore in progress; nothing sent"))
+		}
+		defer s.calls.RUnlock()
+	}
+	v, err, name, patch := s.callInner(ctx, p, args)
+	v, _ = normalizeToolValue(v, err)
+	var task *core.TaskLookupError
+	if r, ok := v.(core.Result); ok {
 		if r.DisconnectReason == "unknown_handle" {
 			r.AvailableProfiles = s.profileNames()
 			r.Guidance = "This instance does not retain that reference; closure, expiry, an instance change or a wrong reference are possible. Inspect list. A named profile explicitly creates a new connection; never replay earlier input."
+			if s.Manager.Empty() {
+				r.NextAction, r.Guidance, r.InputState = "restore", restoreHint, "not_sent"
+			}
 		}
-		return toolResult(explainResult(r, name, patch), nil)
+		return s.toolResult(explainResult(r, name, patch), nil)
 	}
 	if value, ok := v.(map[string]any); ok && value["error"] != nil {
-		if s.Manager != nil {
-			value["instance_id"] = s.Manager.InstanceID()
-		}
-		if strings.Contains(fmt.Sprint(value["error"]), "busy") {
+		if (errors.Is(err, core.ErrNoSession) || errors.As(err, &task)) && s.Manager.Empty() {
+			value["next_action"], value["guidance"], value["input_state"] = "restore", restoreHint, "not_sent"
+		} else if strings.Contains(fmt.Sprint(value["error"]), "busy") {
 			value["next_action"] = "list"
 			value["guidance"] = "Let the active operation return before trying again; do not poll in a busy loop."
 		}
-		return toolResult(value, nil)
 	}
-	return toolResult(v, nil)
+	return s.toolResult(v, nil)
 }
-func (s *Server) callInner(ctx context.Context, p json.RawMessage) (any, error, string, core.ConfigPatch) {
-	var args struct {
-		Name      string          `json:"name"`
-		Arguments json.RawMessage `json:"arguments"`
-		Meta      json.RawMessage `json:"_meta,omitempty"`
-	}
-	if e := strict(p, &args); e != nil {
-		return nil, e, "", nil
-	}
+func (s *Server) callInner(ctx context.Context, p json.RawMessage, args callArgs) (any, error, string, core.ConfigPatch) {
 	if len(args.Arguments) == 0 {
 		args.Arguments = json.RawMessage(`{}`)
 	}
@@ -203,6 +267,26 @@ func (s *Server) callInner(ctx context.Context, p json.RawMessage) (any, error, 
 	}
 	args.Arguments, _ = json.Marshal(keys)
 	switch args.Name {
+	case "restore":
+		var r struct {
+			InstanceID string `json:"instance_id"`
+		}
+		if err := strict(args.Arguments, &r); err != nil {
+			return nil, err, args.Name, patch
+		}
+		if r.InstanceID == "" {
+			return nil, errors.New("provide the previous instance_id from an earlier tool result"), args.Name, patch
+		}
+		if s.Restore == nil {
+			return nil, errors.New("restore unavailable without local instance storage"), args.Name, patch
+		}
+		if !s.Manager.Empty() {
+			return nil, errors.New("restore requires an empty instance without retained or opening sessions; current instance unchanged"), args.Name, patch
+		}
+		if err := s.Restore(ctx, r.InstanceID); err != nil {
+			return nil, err, args.Name, patch
+		}
+		return map[string]any{"restored": true, "instance_name": s.Manager.InstanceName(), "sessions": s.Manager.List(), "web": s.webInfo(), "comment": "Sessions restored offline. Reconnect explicitly as needed. Old tasks, buffers and tunnels are unavailable. Never replay commands or login input."}, nil, args.Name, patch
 	case "get_file", "put_file":
 		var r core.FileRequest
 		if e := strict(args.Arguments, &r); e != nil {
@@ -418,6 +502,7 @@ func buildDefinitions() map[string]map[string]any {
 	}}
 	add("rename", "Rename a session alias without changing its stable ID, connection or running tasks. Names must be unique among retained/pending sessions. Old alias stops resolving; stable ID remains valid.", map[string]any{"session": str("Session reference: stable sN ID or current name, both use this same parameter; name only assigns/renames an alias"), "name": str("New unique session alias: 1..64 ASCII letters/digits/._-, first character alphanumeric; sN/taskN forms reserved. Stable ID unchanged; old alias stops resolving.")}, "session", "name")
 	add("task_rename", "Rename a retained task alias; stable taskN ID remains valid. Task names are process-wide unique among retained records; no output consumed.", map[string]any{"handle": str("Task reference: stable taskN ID or current name, both use handle; name only assigns/renames an alias"), "name": str("New process-wide unique retained task alias: 1..64 ASCII letters/digits/._-, first character alphanumeric; sN/taskN forms reserved. Stable ID unchanged; old alias stops resolving.")}, "handle", "name")
+	add("restore", "Explicitly resume an inactive local instance by its previous instance_id from earlier tool results. Requires an empty instance and a saved snapshot in the same history directory. Restores retained session IDs, names and settings offline. No automatic reconnect, input, tasks, tunnels or terminal buffers. Inspect sessions, then reconnect explicitly if needed. Never guess IDs or replay input. Active owners are rejected.", map[string]any{"instance_id": str("Required previous instance_id from a trusted earlier result or Web archive. Exact ID, not a label, session or current temporary ID.")}, "instance_id")
 	add("reconnect", "Explicitly replace an existing connection using its private original connection parameters and current config. Preserve handle; discard old output. No application input, login dialog or command replay. Discards retained task handles. SSH authentication runs normally. Busy while reading/writing/configuring or exec running. Failed reconnect retains parameters for explicit retry; close releases them.", session(), "session")
 	p = session()
 	maps.Copy(p, configProperties(false))
@@ -545,7 +630,7 @@ func (s *Server) serve(parent context.Context, in io.Reader, out io.Writer, clos
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	if closeManager {
-		defer s.Manager.CloseAll()
+		defer func() { s.manager().Shutdown() }()
 	}
 	type line struct {
 		b   []byte
@@ -738,7 +823,9 @@ func (s *Server) serve(parent context.Context, in io.Reader, out io.Writer, clos
 				default:
 					version = "2025-11-25"
 				}
+				s.bindingMu.RLock()
 				send(m.ID, map[string]any{"protocolVersion": version, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "keepsess", "version": buildinfo.String()}, "_meta": map[string]any{"instance_id": s.Manager.InstanceID(), "api_contract": APIContract, "git_pull_url": buildinfo.GitPullURL, "available_profiles": s.profileNames(), "web": s.webInfo()}, "instructions": residentInstructions + "\nGit pull URL for updates: " + buildinfo.GitPullURL}, 0, "")
+				s.bindingMu.RUnlock()
 			case "ping":
 				send(m.ID, map[string]any{}, 0, "")
 			case "tools/list":
@@ -754,7 +841,7 @@ func (s *Server) serve(parent context.Context, in io.Reader, out io.Writer, clos
 				select {
 				case slots <- struct{}{}:
 				default:
-					send(m.ID, toolResult(nil, errors.New("server busy: maximum 32 concurrent calls; reduce request rate")), 0, "")
+					send(m.ID, s.toolResult(nil, errors.New("server busy: maximum 32 concurrent calls; reduce request rate")), 0, "")
 					continue
 				}
 				workCtx, stop := context.WithTimeout(ctx, core.CallLimit)
@@ -777,7 +864,7 @@ func (s *Server) serve(parent context.Context, in io.Reader, out io.Writer, clos
 						select {
 						case reply = <-result:
 						case <-time.After(50 * time.Millisecond):
-							reply = toolResult(nil, fmt.Errorf("call cancelled or hard deadline reached: %w; remote command may still be running; inspect session before retrying", workCtx.Err()))
+							reply = s.toolResult(nil, fmt.Errorf("call cancelled or hard deadline reached: %w; remote command may still be running; inspect session before retrying", workCtx.Err()))
 						}
 					}
 					// A client can submit its next call immediately after reading the reply.

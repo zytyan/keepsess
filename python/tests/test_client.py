@@ -148,11 +148,11 @@ class ClientTests(unittest.TestCase):
             client.start()
         self.assertFalse(client._thread.is_alive())
 
-    def test_all_30_explicit_methods_have_matching_signatures(self):
+    def test_all_31_explicit_methods_have_matching_signatures(self):
         from keepsess._methods import SyncMethods
         methods = [name for name, method in vars(SyncMethods).items()
                    if not name.startswith('_') and callable(method)]
-        self.assertEqual(len(methods), 30)
+        self.assertEqual(len(methods), 31)
         for name in methods:
             sync = inspect.signature(getattr(Keepsess, name))
             async_sig = inspect.signature(getattr(AsyncKeepsess, name))

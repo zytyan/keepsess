@@ -35,6 +35,7 @@ const verifyTypography = require('./typography.cjs');
 
   // Human names are server-backed, independent of AI labels, and never send terminal input.
   await page.locator('#instance-selected').click();await page.locator('.instance-option-row:has(.instance-choice[aria-current=true]) .instance-rename').click();
+  assert.equal(await page.locator('#instance-restore-id').textContent(),await page.evaluate(()=>instance));
   await page.locator('#instance-human-name').fill('人类实例名称');
   await page.locator('#instance-name-save').click();
   await page.waitForFunction(()=>!document.getElementById('instance-name-dialog').open);

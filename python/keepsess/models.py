@@ -149,6 +149,13 @@ class SessionList(Record):
 
 
 @dataclass
+class RestoreResult(SessionList):
+    restored: bool = False
+    comment: str | None = None
+    error: str | None = None
+
+
+@dataclass
 class TaskList(Record):
     instance_id: str | None = None
     tasks: list[Result] = field(default_factory=list)
@@ -216,6 +223,7 @@ class TunnelResult(Result):
 
 @dataclass
 class HelpResult(Record):
+    instance_id: str | None = None
     topics: list[Record] = field(default_factory=list)
     results: list[Record] = field(default_factory=list)
     matched: bool | None = None
@@ -239,7 +247,7 @@ def result_type(tool: str) -> type[Record]:
         return SendResult
     if tool.startswith("read_"):
         return ReadResult
-    return {"list": SessionList, "task_list": TaskList,
+    return {"restore": RestoreResult, "list": SessionList, "task_list": TaskList,
             "configure": ConfigResult, "get_config": ConfigResult,
             "get_file": FileResult, "put_file": FileResult,
             "help": HelpResult, "tunnel_open": TunnelResult,

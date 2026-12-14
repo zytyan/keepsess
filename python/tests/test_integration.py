@@ -74,6 +74,71 @@ class EngineTests(unittest.TestCase):
                 instances.append(client.meta.instance_id)
         self.assertNotEqual(*instances)
 
+    def test_restore_across_processes_offline_until_explicit_reconnect(self):
+        listener = socket.socket()
+        self.addCleanup(listener.close)
+        listener.bind(('127.0.0.1', 0))
+        listener.listen()
+        listener.settimeout(3)
+        with Keepsess(BINARY, env=self.env) as first:
+            conn = first.connect(protocol='telnet', mode='stream', host='127.0.0.1',
+                                 port=listener.getsockname()[1], name='before')
+            sock, _ = listener.accept()
+            self.addCleanup(sock.close)
+            first.configure(instance_name='恢复测试')
+            first.rename(session=conn.session, name='console')
+            first.configure(session='console', read_only=True, read_idle_timeout_ms=173)
+            previous = conn.instance_id
+            with Keepsess(BINARY, env=self.env) as other:
+                with self.assertRaises(ToolError) as conflict:
+                    other.restore(instance_id=previous)
+                self.assertIn('locked', conflict.exception.result.error)
+                self.assertNotEqual(other.meta.instance_id, previous)
+        runtime = Path(self.home.name, '.keepsess')
+        with Keepsess(BINARY, env=self.env) as second:
+            temp = second.meta.instance_id
+            self.assertNotEqual(temp, previous)
+            for action in [lambda: second.exec(command='anything'),
+                           lambda: second.send_text(session='s1', data='never'),
+                           lambda: second.read_available(handle='task1'),
+                           lambda: second.task_status(handle='task1'),
+                           lambda: second.reconnect(session='s1')]:
+                with self.assertRaises(ToolError) as caught:
+                    action()
+                error = caught.exception.result
+                self.assertEqual(error.next_action, 'restore')
+                self.assertEqual(error.input_state, 'not_sent')
+                self.assertEqual(error.instance_id, temp)
+            result = second.restore(instance_id=previous)
+            self.assertTrue(result.restored)
+            self.assertEqual(result.instance_name, '恢复测试')
+            self.assertEqual(result.sessions[0].session, conn.session)
+            self.assertFalse(result.sessions[0].connected)
+            self.assertEqual(second.meta.instance_id, previous)
+            self.assertEqual(second.help().instance_id, previous)
+            self.assertFalse((runtime / 'history' / temp).exists())
+            self.assertFalse((runtime / 'instances' / (temp + '.json')).exists())
+            with Keepsess.attach(previous, runtime_dir=runtime) as attached:
+                info = attached.get_config(session='console')
+                self.assertEqual(info.instance_id, previous)
+                self.assertTrue(info.config.read_only)
+                self.assertEqual(info.config.read_idle_timeout_ms, 173)
+            listener.settimeout(0.2)
+            with self.assertRaises(socket.timeout):
+                listener.accept()
+            with self.assertRaises(ToolError):
+                second.restore(instance_id=previous)
+            self.assertTrue(second.reconnect(session='console').connected)
+            peer, _ = listener.accept()
+            self.addCleanup(peer.close)
+            peer.settimeout(0.2)
+            with self.assertRaises(socket.timeout):
+                peer.recv(1)
+            self.assertEqual(second.close_all().instance_id, previous)
+        with Keepsess(BINARY, env=self.env) as third:
+            with self.assertRaises(ToolError):
+                third.restore(instance_id=previous)
+
     def test_telnet_raw_escaped_and_read_only(self):
         listener = socket.socket()
         self.addCleanup(listener.close)

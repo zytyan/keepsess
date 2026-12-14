@@ -12,7 +12,7 @@ from typing import Any, Coroutine, TypeVar
 from ._methods import AsyncMethods, SyncMethods
 from ._transport import Transport
 from .errors import ProtocolError, ToolError, TransportError
-from .models import Record, Result, decode_result
+from .models import Record, Result, decode_record, decode_result
 
 T = TypeVar("T")
 
@@ -36,6 +36,10 @@ async def _invoke(transport: Transport, tool: str, arguments: dict[str, Any]) ->
         raise ProtocolError("Invalid keepsess tool result") from error
     if envelope.get("isError") or (isinstance(data, dict) and data.get("error")):
         raise ToolError(tool, result, envelope)
+    if tool == "restore" and result.restored:
+        meta = transport.meta.to_dict()
+        meta.update(instance_id=result.instance_id, web=data.get("web"))
+        transport.meta = decode_record(Record, meta)
     return result
 
 
@@ -75,7 +79,7 @@ class AsyncKeepsess(AsyncMethods):
 
     @property
     def meta(self) -> Record:
-        """initialize._meta, including instance_id and Web information."""
+        """Current instance metadata, updated after a successful restore."""
         return self._transport.meta
 
     @property

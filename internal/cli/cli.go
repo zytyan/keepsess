@@ -17,10 +17,8 @@ import (
 	"github.com/zytyan/keepsess/internal/buildinfo"
 	"github.com/zytyan/keepsess/internal/core"
 	"github.com/zytyan/keepsess/internal/daemon"
-	"github.com/zytyan/keepsess/internal/history"
 	"github.com/zytyan/keepsess/internal/mcp"
 	"github.com/zytyan/keepsess/internal/settings"
-	"github.com/zytyan/keepsess/internal/web"
 )
 
 //go:embed skill.md
@@ -39,10 +37,11 @@ const Help = `keepsess — 面向 AI Agent 的持久 SSH / Telnet MCP 工具
   keepsess daemon status|stop|run|upgrade      查询 / 停止 / 前台运行 / 从当前二进制升级共享 daemon
 
 工具 API 契约 2；工具名不含 sess_，客户端可自动加 keepsess 前缀。
-全部 30 个工具统一可发现，提供完整参数说明，无需切换发现分组。
-完整接口：get_file/put_file、tunnel_open/list/close、help、connect/reconnect/rename/task_rename/configure/get_config/list、exec、四种 send/sendline、
+全部 31 个工具统一可发现，提供完整参数说明，无需切换发现分组。
+完整接口：get_file/put_file、tunnel_open/list/close、help、connect/restore/reconnect/rename/task_rename/configure/get_config/list、exec、四种 send/sendline、
 read_available/read_until/read_tail/read_history、task_list/status/wait/signal/release/close_stdin、close/close_all（工具名不含 sess_，客户端可添加 keepsess 前缀）。
 人类网页新开终端默认 stream；MCP connect 必须显式传 mode，使用 profile 时须与配方一致；exec 用于显式 SSH mode=exec，默认 login=true 使用 Bash 登录 shell、stdin EOF；interactive=true 显式保留 stdin，pty=true 需 interactive。
+重启后在空实例上用 restore(instance_id="原ID") 恢复离线会话，按需显式 reconnect，不重放输入。
 exec 仅在恰好保留一个会话时可省略 session；多会话须明确指定，断开的会话也计数。
 mode=stream 调用 exec 直接报错，使用 sendline_text/escaped。
 持久终端 shell、console 登录和全部 Telnet 使用 mode=stream；交互 exec 按 task handle send/read。
@@ -53,7 +52,7 @@ help() 列内置目录；topic/parameter 定点查看，query 搜索短摘要（
 connect/configure 设置会话默认值；操作顶层配置仅覆盖本次调用。
 connect(profile="server", mode="exec") 显式从 ~/.keepsess.toml [profiles.NAME] 建新连接，不恢复或重放；list 返回可用名字。
 connect/exec 可传 name；rename/task_rename 修改别名，稳定 sN/taskN ID 保持有效；重复名字不发送。
-instance_id 仅用于实例诊断，不要求每次传入；未知句柄先 list 检查，禁止重放。
+工具结果包含 instance_id，用于诊断和显式恢复；未知句柄先核对实例，禁止重放。
 exec 可传 cwd/env，在登录初始化后应用；login=false 且无 cwd/env 时原样提交 command。
 收集支持 strip_ansi/include_pattern/exclude_pattern，仅投影结果、保留原始历史；scan_limit 时继续分页。
 等待返回 wait_elapsed_ms、task_elapsed_ms、timeout_source；RPC 预算耗尽不影响下一次等待。
@@ -213,62 +212,6 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errout io.Writer
 			return e
 		}
 		s := &mcp.Server{Manager: core.NewManager(), Profiles: profiles}
-		defer s.Manager.CloseAll()
-		connectionRecording := false
-		if cfg.Web.Enabled {
-			info := web.Info{InstanceID: s.Manager.InstanceID()}
-			runtime, e := daemon.Ensure(ctx, cfg, launchDaemon)
-			if e != nil {
-				info.Error = e.Error()
-			} else {
-				if runtime.ConfigHash != cfg.Fingerprint() {
-					fmt.Fprintln(errout, "keepsess: daemon uses previous Web/history settings; run keepsess daemon stop to reload ~/.keepsess.toml")
-				}
-				cfg.History.Dir = runtime.HistoryDir
-				cfg.History.MaxBytes = runtime.HistoryMaxBytes
-				store, e := history.Open(cfg.History.Dir, s.Manager.InstanceID(), cfg.History.MaxBytes)
-				if e != nil {
-					info.Error = e.Error()
-				} else {
-					defer func() {
-						store.Close()
-						state := store.Status()
-						if state.Error != "" {
-							fmt.Fprintln(errout, "keepsess history:", state.Error)
-						}
-						if state.ConnectionError != "" {
-							fmt.Fprintln(errout, "keepsess connection storage:", state.ConnectionError)
-						}
-					}()
-					s.Manager.SetEventSink(store)
-					connectionRecording = true
-					client := daemon.Connect(ctx, cfg, s.Manager, store, runtime, launchDaemon)
-					defer client.Close()
-					s.WebInfo = func() any { return client.Info() }
-					fmt.Fprintln(errout, "keepsess Web:", runtime.Info.URL, "(shared daemon; input archived; default read-only)")
-				}
-			}
-			if s.WebInfo == nil {
-				s.WebInfo = func() any { return info }
-				fmt.Fprintln(errout, "keepsess Web unavailable:", info.Error)
-			}
-		}
-		// Private connection records remain available even when Web observation is
-		// disabled or the daemon cannot start. Do not enable terminal history here.
-		if !connectionRecording {
-			store, e := history.Open(cfg.History.Dir, s.Manager.InstanceID(), cfg.History.MaxBytes)
-			if e != nil {
-				fmt.Fprintln(errout, "keepsess connection storage unavailable:", e)
-			} else {
-				s.Manager.SetConnectionSink(store)
-				defer func() {
-					store.Close()
-					if state := store.Status(); state.ConnectionError != "" {
-						fmt.Fprintln(errout, "keepsess connection storage:", state.ConnectionError)
-					}
-				}()
-			}
-		}
 		if *auditPath != "" {
 			a, e := OpenAudit(*auditPath)
 			if e != nil {
@@ -277,14 +220,10 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errout io.Writer
 			defer a.Close()
 			s.Audit = a
 		}
-		if cfg.Attach.Enabled {
-			al, e := s.StartAttach(ctx, cfg.RuntimeDir())
-			if e != nil {
-				fmt.Fprintln(errout, "keepsess local attach unavailable:", e)
-			} else {
-				defer al.Close()
-			}
-		}
+		owner := &serviceOwner{ctx: ctx, cfg: cfg, server: s, errout: errout}
+		owner.start()
+		defer owner.close()
+		s.Restore = owner.restore
 		return s.Serve(ctx, in, out)
 	default:
 		return fmt.Errorf("unknown subcommand %q; run keepsess help", args[0])

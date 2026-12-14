@@ -4,6 +4,7 @@ package history
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -75,6 +76,8 @@ type Store struct {
 	state             State
 	queuedBytes       int
 	connectionPending int
+	snapshot          *core.Snapshot
+	snapshotWake      chan struct{}
 	queue             chan queued
 	done              chan struct{}
 	closed            bool
@@ -110,20 +113,31 @@ func Open(root, instance string, maxBytes int64) (*Store, error) {
 		owner.Close()
 		return nil, err
 	}
-	started := false
-	defer func() {
-		if !started {
-			owner.Close()
-		}
-	}()
-	s := &Store{root: root, instance: instance, indexGate: make(chan struct{}, 1), owner: owner, maxBytes: maxBytes, queue: make(chan queued, 256), done: make(chan struct{}), state: State{Recording: true}, pending: make(map[uint64]core.Event), subscribers: make(map[*Subscription]bool)}
 	if err := writeJSON(filepath.Join(dir, "instance.json"), Instance{ID: instance, Started: time.Now().UTC(), HasSessions: new(bool)}); err != nil {
+		owner.Close()
 		return nil, err
+	}
+	s, err := startWriter(context.Background(), root, instance, maxBytes, owner, State{Recording: true}, false)
+	if err != nil {
+		owner.Close()
+	}
+	return s, err
+}
+
+func startWriter(ctx context.Context, root, instance string, maxBytes int64, owner *os.File, state State, resumed bool) (*Store, error) {
+	s := &Store{
+		root: root, instance: instance, owner: owner, maxBytes: maxBytes, state: state,
+		indexGate: make(chan struct{}, 1), queue: make(chan queued, 256), done: make(chan struct{}),
+		pending: make(map[uint64]core.Event), subscribers: make(map[*Subscription]bool),
+		snapshotWake: make(chan struct{}, 1), hasSessions: resumed, metaHasSessions: resumed,
 	}
 	// Capacity counts all existing archives, not just the current process.
 	if maxBytes > 0 {
 		if err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 			if err != nil {
+				return err
+			}
+			if err := ctx.Err(); err != nil {
 				return err
 			}
 			if !d.IsDir() {
@@ -138,7 +152,6 @@ func Open(root, instance string, maxBytes int64) (*Store, error) {
 			return nil, err
 		}
 	}
-	started = true
 	go s.run()
 	return s, nil
 }
@@ -284,6 +297,7 @@ func (s *Store) run() {
 		}
 	}
 	defer func() {
+		s.flushSnapshot()
 		syncDisk(true)
 		if s.file != nil {
 			_ = s.file.Close()
@@ -302,6 +316,8 @@ func (s *Store) run() {
 	}()
 	for {
 		select {
+		case <-s.snapshotWake:
+			s.flushSnapshot()
 		case <-tick.C:
 			syncDisk(false)
 		case q, ok := <-s.queue:
@@ -796,7 +812,11 @@ func (s *Store) Rebuild(instance string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.done {
-		return nil
+		// A formerly archived instance may have been restored and appended to.
+		if s.archiveState(instance).WrittenSeq <= r.after {
+			return nil
+		}
+		r.done = false
 	}
 	dir := s.projectionDir(instance)
 	if err := os.MkdirAll(dir, 0700); err != nil {

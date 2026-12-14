@@ -24,4 +24,5 @@ with Keepsess() as ks:
 - 单条 SSH 命令使用 `mode="exec"`。保留返回的任务 handle，按需用 `task_wait` 和 read 方法收齐后续页。长任务设置总等待预算；每次等待可用 `term_on_timeout=False` 保持远端任务运行。检查退出码、信号和 warning，未知结果时避免重放命令。
 - Telnet 及持久 SSH 控制台使用 `mode="stream"`。用 `sendline_text` 自动追加一次行尾，`send_text` 精确发送 Python 字符串，包括实际的控制字符。仅在需要再解码一层可见转义时使用 `*_escaped`。空输出时按 session 有界续读，避免重复提交输入。
 - 参数和方法可用 `help(Keepsess.exec)` 或 `ks.help(topic="exec", parameter="timeout_ms")` 查询。工具错误的结构化回执在 `ToolError.result`，包含已知发送状态和可用句柄。
+- 进程重启后，在空客户端用 `ks.restore(instance_id=previous_id)` 恢复已退出实例。ID 来自之前的工具结果或 Web 归档。检查返回的离线会话，按需显式 `ks.reconnect(session="s1")`。不要重放命令或凭据。
 - 需要复用 AI 已建立的独占串口或跳板会话（如低延迟循环发 `Ctrl+B` 进 BIOS/BootROM）时，用 `with Keepsess.attach(instance_id) as ks:`（或 `AsyncKeepsess.attach(instance_id)`）直连本机运行的 `keepsess serve` 实例。它读取 `~/.keepsess/instances/<instance_id>.json`（含私有令牌，禁止发布）完成鉴权；与宿主共享同一会话、游标和 `busy` 保护。退出 `with` 或无参 `close()` 仅断开本地连接，不关闭宿主会话（注意不要在 attach 模式下误调 `close_all()`）。

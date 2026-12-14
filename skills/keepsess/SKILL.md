@@ -43,6 +43,10 @@ Clients may prepend `keepsess_`; use the exact discovered tool name. Refresh
   the same output. Busy means let the active operation return, not poll exec.
 - Never replay commands/credentials on silence or timeout; never guess a session;
   never treat empty output as proof of execution/authentication success or failure.
+- After an Agent restart, if the current instance is empty, use
+  `restore(instance_id="previous ID")` with the exact ID from earlier results
+  or the Web archive. Inspect returned sessions, then explicitly `reconnect`
+  only as needed. Restore sends no remote input. Never guess the previous ID.
 - Unknown references: inspect `list`/`task_list` and `instance_id`. Closure, expiry,
   a wrong reference and instance change are all possible; do not assume restart.
 - `connect(profile="server", mode="exec")` explicitly creates a new connection from
@@ -83,7 +87,7 @@ actual URL and recording health, or run `keepsess daemon status`. Startup notice
 Set `[web] enabled=false` in `~/.keepsess.toml` before Agent startup to disable its
 Web/history; the old Web command-line flags are removed. Never start another Agent just to obtain the URL.
 The browser lists stable session IDs plus model-assigned aliases, retains closed
-sessions and offers older instance archives. Archives do not restore connections.
+sessions and offers older instance archives. Viewing an archive never reconnects a session.
 Browser input is read-only until explicitly unlocked and returns to read-only on
 refresh/reconnection/switch. SSH stream and Telnet can be unlocked directly on the
 main page or in a terminal tab; both operate the existing shared session. SSH exec
@@ -119,7 +123,7 @@ Humans can independently set or clear a persistent display name in the instance
 selector, including archives; a human name takes precedence over the AI label.
 Instances without session records are hidden; failed connections count as records.
 
-All 30 tools are always discoverable through tools/list, with complete parameter
+All 31 tools are always discoverable through tools/list, with complete parameter
 documentation; no discovery profile or expansion call is needed. send_escaped
 decodes once and appends no line ending; include CR/LF explicitly when needed.
 sendline_escaped decodes once and appends one configured line ending.
@@ -176,7 +180,7 @@ content-addressed directory, so the original download can be moved. It does not 
 or approve/trust MCP tools. Reload the client and use its own trust flow. Generic JSON clients
 must support the selected skill discovery directory. Unsupported TOML layouts or conflicting
 keepsess entries fail before writes. Never publish config backups that may contain secrets.
-All 30 tools are discovered through MCP tools/list, not individual installation.
+All 31 tools are discovered through MCP tools/list, not individual installation.
 
 ## Progressive built-in help
 
@@ -188,7 +192,7 @@ Use query="RPC 超时" or query="跳板 telnet" for built-in keyword/full-text s
 
 Session/task names: connect and exec accept optional name. Names are mutable aliases; results keep stable sN/taskN IDs plus name. References accept either ID or current alias. rename(session,name) and task_rename(handle,name) change aliases without reconnecting or restarting; old aliases stop resolving. Names are 1..64 ASCII alphanumeric/._-, start alphanumeric, and may not use reserved sN/taskN forms. Session names and global task names have separate namespaces; duplicates (including concurrent starts) are rejected before application input. Names expire with retained records and can be reused; prefer stable IDs for long workflows.
 
-Each process has a short random Bitcoin Base58 instance_id (legacy archive IDs remain readable), shown in initialize._meta, connect/reconnect, lists and unknown-handle errors. No expected_instance_id parameter or mandatory check is needed. Missing records may mean closure/expiry or an instance change: inspect lists, never replay commands/login inputs. No automatic recovery or expect tool.
+Every tool result carries instance_id (tunnel_list keeps its array and uses result._meta plus each item). A fresh process starts with a random Bitcoin Base58 ID. With a valid saved snapshot, restore preserves session IDs, aliases, settings including read_only, and Web history. Only the owning stdio client can restore into an empty instance. Active owners and archives without a snapshot are rejected. Closed or expired sessions, tasks, tunnels, buffers and human shells are not resumed. Old outcomes may be unknown. Never replay input.
 
 All tool input parameters are top-level, including timeouts, encoding, line_end, output limits and read_only. Never wrap settings in config. Connect/configure set session defaults; operation-level settings only affect that call. Connection-only/read_only settings remain restricted to connect/configure. Legacy nested config is accepted only for compatibility; top-level values take precedence.
 
@@ -351,7 +355,7 @@ Exec startup defaults login=true: bash --login -c with noninteractive stdin EOF,
 
 Every task_wait starts a fresh completion-wait budget. Collection returns wait_elapsed_ms; task records expose started_at/task_elapsed_ms (frozen on completion). total_timeout includes timeout_source rpc_budget/exec_wait/caller_deadline; read timeouts can report read_total. Only exec_wait timeout may attempt TERM. After rpc_budget, continue status/read/wait on the same handle, never resubmit; instance change errors call for list inspection.
 
-Task operations (30 tools total):
+Task operations (31 tools total):
 - task_list(session?): list retained tasks; no output consumption.
 - task_status(handle): immediate state, exit information, more, latest signal; no consumption.
 - task_wait(handle, timeout_ms?, term_on_timeout?, ...settings?): completion wait plus incremental collection; uses timeout_ms

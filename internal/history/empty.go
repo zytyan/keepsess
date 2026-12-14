@@ -130,8 +130,8 @@ func cleanupEmpty(dir string) bool {
 		has, known := inspectSessions(dir, meta, true)
 		empty = known && !has
 	}
-	// Windows cannot remove an open lock file. Existing directories can never be
-	// reopened by writers (Open uses exclusive Mkdir), so release before removal.
+	// Windows cannot remove an open lock file. Only nonempty directories
+	// can be resumed, so a confirmed empty directory is safe to remove.
 	owner.Close()
 	return empty && os.RemoveAll(dir) == nil
 }

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RETURNS = {
     "connect": "ConnectResult", "reconnect": "ConnectResult",
     "exec": "ExecResult", "task_wait": "ExecResult", "task_status": "ExecResult",
-    "list": "SessionList", "task_list": "TaskList",
+    "restore": "RestoreResult", "list": "SessionList", "task_list": "TaskList",
     "configure": "ConfigResult", "get_config": "ConfigResult",
     "get_file": "FileResult", "put_file": "FileResult",
     "tunnel_open": "TunnelResult", "tunnel_close": "TunnelResult",
@@ -42,7 +42,7 @@ def generate(tools):
             'from __future__ import annotations', '',
             'from typing import Any, Literal', '',
             'from .models import (ConfigResult, ConnectResult, ExecResult, FileResult,',
-            '                     HelpResult, ReadResult, Result, SendResult, SessionList,',
+            '                     HelpResult, ReadResult, RestoreResult, Result, SendResult, SessionList,',
             '                     TaskList, TunnelResult)', '', '']
     for asynchronous in (False, True):
         text.append(f'class {"Async" if asynchronous else "Sync"}Methods:')

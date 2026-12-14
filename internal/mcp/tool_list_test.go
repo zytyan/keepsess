@@ -20,7 +20,7 @@ func TestAllToolsDiscoverableWithoutProfile(t *testing.T) {
 		return c.receive(t, id, time.Second)["result"].(map[string]any)["tools"].([]any)
 	}
 	initial := list("initial")
-	if len(initial) != 30 {
+	if len(initial) != 31 {
 		t.Fatal("all tools must be immediately discoverable", len(initial))
 	}
 	got, _ := json.Marshal(initial)

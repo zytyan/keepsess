@@ -1,8 +1,12 @@
 # keepsess Python SDK
 
-复用 keepsess Go 引擎的 Python 库：30 个 MCP 同名方法、显式关键字参数、dataclass 返回值、同步/异步客户端。运行时只依赖 Python 标准库。
+复用 keepsess Go 引擎的 Python 库：31 个 MCP 同名方法、显式关键字参数、dataclass 返回值、同步/异步客户端。运行时只依赖 Python 标准库。
 
 需要 Python **3.10+** 和独立安装且支持工具 API 契约 2 的 **keepsess 0.3.x** 可执行文件。Python 包不下载或捆绑二进制，不重新实现 SSH/Telnet。
+
+## 重启后恢复实例
+
+新客户端可用 `result = client.restore(instance_id=previous_id)` 读取同一历史目录下已退出实例的快照。异步客户端使用 `await client.restore(instance_id=previous_id)`。从此前工具结果或 Web 归档获取 ID。成功后 `client.meta.instance_id` 随之更新，`result.sessions` 中的会话都处于断开状态。需要时显式调用 `client.reconnect(session="s1")`，不要重放输入。旧任务、终端缓冲和隧道不会恢复。原实例仍在线时可用 `Keepsess.attach(previous_id)` 直接共享。
 
 ## 安装或直接导入
 
@@ -155,7 +159,7 @@ SSH 网络设备推荐 `mode="stream"`，`sendline_text` 默认追加 CR；Telne
 
 ```sh
 PYTHONPATH=python python3 -m unittest discover -s python/tests -v
-# Go 工具定义变化后生成/检查 30 个显式方法：
+# Go 工具定义变化后生成/检查 31 个显式方法：
 python3 python/tools/generate.py
 python3 python/tools/generate.py --check
 
@@ -167,7 +171,7 @@ PYTHONPATH=python KEEPSESS_TEST_BINARY=/tmp/keepsess-sdk \
   python3 -m unittest discover -s python/tests -v
 ```
 
-`GO=/path/to/go` 可为生成脚本指定 Go 路径。生成的 API 已纳入源码，普通安装和导入无需运行生成器。SDK 提供全部 30 个同名方法；MCP tools/list 同样统一展示全部 30 个工具，不存在隐藏工具或发现分组。
+`GO=/path/to/go` 可为生成脚本指定 Go 路径。生成的 API 已纳入源码，普通安装和导入无需运行生成器。SDK 提供全部 31 个同名方法；MCP tools/list 同样统一展示全部 31 个工具，不存在隐藏工具或发现分组。
 
 工具改名后，`close(session="s1")` 只关闭该会话，`close()` 无参数仍关闭整个 SDK 客户端；上下文管理器退出采用后者。
 

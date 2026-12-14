@@ -88,6 +88,7 @@ func (m *Manager) RenameSession(ref, name string) (Result, error) {
 	if s == nil {
 		return Result{}, m.sessionErrorLocked(ref)
 	}
+	defer m.checkpointLocked()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.disposed {
@@ -165,6 +166,7 @@ func (m *Manager) RenameInstance(name string) (Result, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.instanceName = name
+	m.checkpointLocked()
 	if m.events != nil {
 		m.events.Emit(Event{Kind: "instance", Name: name, Time: time.Now().UTC()})
 	}

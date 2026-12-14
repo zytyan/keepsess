@@ -135,6 +135,10 @@ func privateConnectionWrite(dir, name string, v any) error {
 	if len(b) > connectionLimit {
 		return errors.New("connection information exceeds storage limit")
 	}
+	return writePrivateBytes(dir, name, b)
+}
+
+func writePrivateBytes(dir, name string, b []byte) error {
 	f, err := os.CreateTemp(dir, ".connection-*") // 0600; unique across browser requests and agents.
 	if err != nil {
 		return err

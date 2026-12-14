@@ -45,6 +45,7 @@ type ConfigField struct {
 	Unit        string `json:"unit,omitempty"`
 }
 type ConfigResult struct {
+	InstanceID   string                 `json:"instance_id,omitempty"`
 	Session      string                 `json:"session"`
 	Config       Config                 `json:"config"`
 	Fields       map[string]ConfigField `json:"fields,omitempty"`

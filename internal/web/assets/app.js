@@ -474,7 +474,7 @@ let namingInstance='';
 function openInstanceName(id){
  const item=instanceItems.find(i=>i.id===id);if(!item)return;
  $('instances').open=false;$('instance-selected').focus();
- namingInstance=item.id;$('instance-human-name').value=item.human_name||'';
+ namingInstance=item.id;$('instance-restore-id').textContent=item.id;$('instance-human-name').value=item.human_name||'';
  $('instance-name-error').textContent='';$('instance-name-dialog').showModal();$('instance-human-name').focus();
 };
 $('instance-name-cancel').onclick=()=>$('instance-name-dialog').close();

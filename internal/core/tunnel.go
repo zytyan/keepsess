@@ -194,6 +194,7 @@ func (m *Manager) Tunnel(ctx context.Context, action string, r TunnelRequest) (a
 	s.tunnels[id] = t
 	disconnected := s.done
 	s.mu.Unlock()
+	m.checkpoint()
 	go func() {
 		select {
 		case <-disconnected:

@@ -1978,6 +1978,11 @@ dialog::backdrop {
   margin: 8px 0 0;
 }
 
+#instance-restore-id {
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
 #instance-name-error {
   font-size: 0.96rem;
   color: var(--danger);

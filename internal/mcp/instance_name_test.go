@@ -53,7 +53,7 @@ func TestFirstSuccessfulConnectNamesInstanceThroughConfigure(t *testing.T) {
 			t.Fatal("invalid name accepted", v)
 		}
 	}
-	if len(Tools()) != 30 {
-		t.Fatal("naming added a tool")
+	if len(Tools()) != 31 {
+		t.Fatal("unexpected number of tools")
 	}
 }

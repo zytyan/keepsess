@@ -1,8 +1,12 @@
 # keepsess Python SDK
 
-复用 keepsess Go 引擎的 Python 库：30 个 MCP 同名方法、显式关键字参数、dataclass 点语法结果，以及同步和异步客户端。零 Python 运行时依赖。
+复用 keepsess Go 引擎的 Python 库：31 个 MCP 同名方法、显式关键字参数、dataclass 点语法结果，以及同步和异步客户端。零 Python 运行时依赖。
 
 需要 **Python 3.10+** 和独立安装且支持工具 API 契约 2 的 **keepsess 0.3.x** 二进制；库不下载引擎。
+
+## 重启后恢复实例
+
+新客户端可用 `result = client.restore(instance_id=previous_id)` 读取同一历史目录下已退出实例的快照。异步客户端使用 `await client.restore(instance_id=previous_id)`。从此前工具结果或 Web 归档获取 ID。成功后 `client.meta.instance_id` 随之更新，`result.sessions` 中的会话都处于断开状态。需要时显式调用 `client.reconnect(session="s1")`，不要重放输入。旧任务、终端缓冲和隧道不会恢复。原实例仍在线时可用 `Keepsess.attach(previous_id)` 直接共享。
 
 ## 安装或直接导入
 
@@ -88,7 +92,7 @@ with Keepsess.attach("<instance_id>") as ks:
 - Python 优先用 `send_text` / `sendline_text`。普通字符串 `"\r"`、`"\x03"` 已包含实际控制字符；原始字符串 `r"\x03"` 保留字面反斜杠。只有明确需要再解码一层时使用 `*_escaped`。`line_end` 仍是工具解释的可见转义，如 `r"\r"`。
 - Python 本地响应等待默认 `rpc_timeout=125` 秒，启动握手默认 `startup_timeout=15` 秒；构造时可修改，只接受有限正数。服务端单 RPC 仍为 115 秒，exec 默认等待 120 秒；配置的完成等待超时默认尝试 TERM，RPC 预算到期不发 TERM。
 - 长命令可用 `collect_output=False` 启动，再通过 handle 调用 `task_wait` / read；需要自行设置总预算。`term_on_timeout=False` 只结束等待。客户端不自动重连、重启或重放输入。
-- 全部 30 个工具固定可发现，无 tool_profile 开关。exec 仅在恰好保留一个会话时可省略 session；建议脚本显式传入 conn.session。会话默认空闲 2h 回收，运行中任务不因静默回收。
+- 全部 31 个工具固定可发现，无 tool_profile 开关。exec 仅在恰好保留一个会话时可省略 session；建议脚本显式传入 conn.session。会话默认空闲 2h 回收，运行中任务不因静默回收。
 - 文件传输和 SSH 隧道可用 get_file/put_file、tunnel_open/list/close；文件的本机路径及本地监听均相对 Go 引擎所在主机，隧道 handle 与 task handle 不混用。详见[文件传输与隧道](../docs/usage.md#文件传输与-ssh-隧道)。
 - 输出默认每页 64KiB，应处理 `more`、截断和历史丢失。并发、队列、输入输出均有界；本地超时或取消不保证远端任务终止。
 

@@ -177,6 +177,7 @@ func (m *Manager) allocateTask(s *Session, c Config, interactive, pty bool, name
 		evictTaskLocked(conn, victim)
 		conn.mu.Unlock()
 	}
+	defer m.checkpointLocked()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.disposed || !s.connected || s.reconnecting {

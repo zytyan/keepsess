@@ -6,7 +6,7 @@
 
 ## Python 自动化 SDK
 
-配套 [Python 库与完整用法](../python/README.md) 复用同一 Go 引擎，提供 30 个 MCP 同名方法、dataclass 点语法结果及同步/异步接口。脚本独立建连，默认加入现有人类 Web 界面。
+配套 [Python 库与完整用法](../python/README.md) 复用同一 Go 引擎，提供 31 个 MCP 同名方法、dataclass 点语法结果及同步/异步接口。脚本独立建连，默认加入现有人类 Web 界面。
 
 ```sh
 python -m pip install ./python
@@ -33,7 +33,7 @@ keepsess install-skill --dir ./keepsess-skill
 
 当前 API 契约为 `2`（`initialize._meta.api_contract` / `list.api_contract`）。服务端工具名删除 `sess_` 前缀，例如 `exec`、`connect`，客户端自动加名前缀后为 `keepsess_exec`、`keepsess_connect`。旧 `sess_*` 不再可调用；升级后刷新 tools/list、重装 skill，并把 Python 方法改成 `client.exec()` / `client.connect()`。Python `close(session="s1")` 关闭一个会话，`close()` 无参数保持关闭整个客户端的生命周期语义。daemon Protobuf 契约未变。
 
-0.3 API 保留完整 30 个工具（含 help、rename、task_rename），`tools/list` 统一展示全部 30 个工具及完整参数说明。CLI version 与 MCP initialize 暴露相同的版本和 Git 构建标识。**这是接口迁移**：旧 interact、read、address/user/key_file、wait/waitfor/timeout、input_id 等参数不再使用；重新获取 tools/list 并安装新版 skill。
+0.3 API 保留完整 31 个工具（含 help、restore、rename、task_rename），`tools/list` 统一展示全部 31 个工具及完整参数说明。CLI version 与 MCP initialize 暴露相同的版本和 Git 构建标识。**这是接口迁移**：旧 interact、read、address/user/key_file、wait/waitfor/timeout、input_id 等参数不再使用；重新获取 tools/list 并安装新版 skill。
 
 ## 命名连接 profile
 
@@ -138,7 +138,7 @@ daemon 空闲时继续运行，页面列出本用户所有活动实例及 PID，
 SSH/Telnet 和任务仍在各自 Agent 进程里；daemon 重启后自动注册和补齐观察，不恢复已退出进程的连接，也不重发命令/输入。
 本机通信使用随机令牌认证的 WebSocket，令牌只保存在 `~/.keepsess/daemon.json`（0600）；浏览器不持有该令牌。
 
-配置统一从 **`~/.keepsess.toml`** 读取，首次启动生成默认文件（0600）。Agent 命令固定为 `keepsess serve`；升级后重启 MCP 进程即可加入共享入口并发现全部 30 个工具：
+配置统一从 **`~/.keepsess.toml`** 读取，首次启动生成默认文件（0600）。Agent 命令固定为 `keepsess serve`；升级后重启 MCP 进程即可加入共享入口并发现全部 31 个工具：
 
 ```toml
 # 可选：AI 输入审计；历史包含终端原始输入，密码也可能被保留。
@@ -171,7 +171,7 @@ keepsess daemon run     # 前台运行，用于诊断；日志默认 ~/.keepsess
 实例名允许 1..64 个可见 Unicode 字符，显示在活动/归档列表；不改变稳定 `instance_id`，不同实例可重名。
 实例下拉列表的编辑图标可独立设置人类名称，活动和归档均支持，刷新或 daemon 重启后保留。人类名称优先显示，AI 名称在下方展示；清空后恢复显示 AI 名称。活动实例优先于归档，页面显示活动状态与本地时间。
 未产生 session 记录的实例隐藏；连接失败也算记录。正常退出后清理已完整写入的空实例目录，异常退出仅在确认写入者结束且历史完整时有界清理，无法确认则保留。会话按已连接/连接中、已关闭/断开、首次连接失败排序；失败记录默认折叠，排序不改变当前选择。
-全部 30 个工具统一通过 tools/list 可发现，每个工具携带完整参数说明，无需切换发现分组。
+全部 31 个工具统一通过 tools/list 可发现，每个工具携带完整参数说明，无需切换发现分组。
 `send_escaped` 只解码一层转义，不追加行尾；需要 CR/LF 时在 data 中明确指定。`sendline_escaped` 解码后追加一次配置的行尾。
 `help` 提供可选的流程参考；配置查询可用 `configure({"session":"s1"})` 或 `get_config`。
 
@@ -202,7 +202,7 @@ KEEPSESS_BROWSER_TEST=1 go test ./internal/web -run 'TestBrowser' -v
 
 ## 一键安装到客户端
 
-MCP 标准规定 JSON-RPC、stdio、tools/list/tools/call 和 JSON Schema 工具描述；全部 30 个工具由客户端连接后按需发现，不需要逐个安装或切换发现分组。但 MCP 配置文件和 skill 发现目录由客户端决定，因此安装器按客户端适配。
+MCP 标准规定 JSON-RPC、stdio、tools/list/tools/call 和 JSON Schema 工具描述；全部 31 个工具由客户端连接后按需发现，不需要逐个安装或切换发现分组。但 MCP 配置文件和 skill 发现目录由客户端决定，因此安装器按客户端适配。
 
 ```sh
 # 默认：当前项目的 Claude Code .mcp.json
@@ -275,6 +275,7 @@ JSON/JSONC 合并保留注释、尾逗号与其他字段；TOML 对已识别服�
 | connect | 每次必填 mode。显式 profile 时与配方模式一致，直接连接还必填 protocol、host、port；SSH 还必填 username，password/keyfile 至少一个（可同时提供）；可选 SSH 主机校验、ssh_jumps 和顶层配置 |
 | rename | session、name；更新会话别名，稳定 sN ID 保持有效，不重建连接 |
 | task_rename | handle、name；更新任务别名，稳定 taskN ID 保持有效，不消费输出 |
+| restore | instance_id，空实例显式恢复原实例及离线会话，保留 Web 历史 |
 | reconnect | session；显式重建连接，复用原参数与当前配置、保留句柄、丢弃旧输出，不重放输入 |
 | configure | session、顶层配置字段；原子更新出现的字段，其余不变；或仅传 instance_name 命名实例，不与会话配置混用 |
 | get_config | session；有效配置、单位、说明和平台能力，不包含认证秘密 |
@@ -339,11 +340,21 @@ help(topic="configuration", parameter="line_end") # 配置默认值/协议差异
 
 会话和任务命名：connect/exec 可传顶层 `name`，默认仍返回稳定 `sN` / `taskN` ID。`session` 或 `handle` 也接受当前名字作为别名；结果中的 session/handle 始终是稳定 ID，name 单独返回。使用 `rename({"session":"s1","name":"prod"})` 和 `task_rename({"handle":"task1","name":"build"})` 更新别名；旧别名立即失效，稳定 ID 仍有效。名字限 1..64 个 ASCII 字母、数字、点、下划线或短横线，首位须字母/数字，`sN/taskN` 保留。会话名与任务名分别唯一；会话连接期间也预留名字，任务名在发送 exec 请求前原子预留，重复名字不发送。名字只在当前保留记录内有效，释放后可复用；长流程优先保留稳定 ID。
 
-每个服务进程生成短随机 Bitcoin Base58 `instance_id`（旧归档 ID 保持兼容），在 initialize 的 `_meta`、connect/reconnect、列表及未知句柄错误中展示，不要求调用方每次传入标识。未知句柄可能已关闭、过期或来自服务实例变化，先 list 检查，不自动重放；该诊断标识不是访问控制或强制实例校验，不提供重启恢复。本轮不增加 expect 工具。
+### 实例恢复
+
+新进程启动时生成短随机 Bitcoin Base58 `instance_id`。`initialize._meta` 和每次工具结果均带当前 ID。`tunnel_list` 保留数组格式，ID 在结果的 `_meta.instance_id` 和各非空条目中。空实例引用未知会话、任务或省略会话执行命令时，会得到 `next_action="restore"` 和 `input_state="not_sent"`。这只是提示，句柄缺失也可能是关闭、过期或拼写错误。
+
+1. 从之前的工具结果确认原 ID，也可点击 Web 实例列表中的铅笔图标，在编辑框顶部复制实例 ID。由新进程的 stdio 客户端显式调用 `restore({"instance_id":"7kPm3Wx"})`。不要猜测 ID。当前实例必须为空且没有其他活动调用。原实例仍在运行时会拒绝接管，可通过 Python `Keepsess.attach(instance_id)` 访问仍在运行的实例。
+2. 成功结果包含 `restored=true`、原 ID、AI 名称和 `sessions`。Web 沿用原历史及人类名称，后续事件继续编号。会话保留 sN、别名、模式、跳板、信任设置和最近保存的配置（含只读），均为 `connected=false`。恢复不连接远端。显式关闭、close_all 释放和已回收的会话不恢复。
+3. 确认目标后，按需调用 `reconnect({"session":"s1"})`。若认证需要未保存的私钥口令，请用 `connect` 显式提供凭据建立新会话。旧任务、终端缓冲、游标、人类 shell、隧道不会恢复。旧命令的远端结果可能未知，不重发命令、凭据或回车。
+
+恢复只读取同一 `history.dir` 下的本地私有数据。即使关闭 Web，仍异步保存连接资料和不含认证信息的 `restore.json` 快照。突然终止可能丢失最近尚未落盘的更改。旧版无快照、资料缺失或历史损坏时拒绝恢复，原归档保留。不要发布这些文件。实例 ID 仅用于定位，不能替代访问控制。
+
+### 会话句柄
 
 每次连接返回短句柄，例如 `{"session":"s1","connected":true}`，不读取、不消费欢迎信息。句柄进程内递增不复用；连接操作明确指定 session；exec 任务操作使用独立 handle（task1、task2……），同样进程内递增不复用。Telnet 登录属于终端流，应观察提示再发送相应信息，不猜测或重放登录流程。
 
-`exec` 可省略 `session`，仅在恰好保留一个会话时推断；结果仍返回实际 `session`。没有会话时须先 connect，多个会话时必须明确指定，不按在线状态、模式或最近连接筛选。唯一会话已断开时须显式 reconnect，不自动重连；显式指定的会话失效时不回退。任务工具仍须提供 `handle`，`task_list()` 仍列出全部任务。
+`exec` 可省略 `session`，仅在恰好保留一个会话时推断；结果仍返回实际 `session`。没有会话时可先 connect 或显式 restore，多个会话时必须明确指定，不按在线状态、模式或最近连接筛选。唯一会话已断开时须显式 reconnect，不自动重连；显式指定的会话失效时不回退。任务工具仍须提供 `handle`，`task_list()` 仍列出全部任务。
 
 人类在网页新开的 Shell 默认使用 stream。MCP 的每次 connect 必须显式指定 mode，SSH 可选 exec 或 stream，Telnet 必须传 stream。**exec 仅适配 SSH mode=exec，默认非交互；可用 interactive=true 显式保留任务 stdin。SSH mode=stream 和全部 Telnet 会话直接报错，不发送输入，也不自动回退到交互 shell。**持久终端 shell、console 登录流程和任何 Telnet 会话使用 mode=stream 的 send/read。SSH mode=exec 可显式启动 GDB 等交互任务，再按 task handle 收发。SSH 只是传输协议，不表示 shell 非交互；流静默也不能成为改用 exec 探测或重放的理由。交换机、路由器和 console 使用 stream 模式。Telnet 只能使用 stream。SSH 默认不校验主机密钥，也不自动读取或写入 known_hosts。显式提供 host_key（SHA256 指纹）或 known_hosts 文件路径才启用校验，校验失败直接报错。兼容保留 insecure=true 显式跳过；优先级为 insecure=true、host_key、known_hosts。insecure=false 本身不启用校验。
 
@@ -610,7 +621,7 @@ task_release({"handle":"task22"})
 
 Linux 使用 SIOCOUTQ/TIOCOUTQ 查询 TCP 排队字节，包含未确认数据；SSH 测量的是整个加密 transport，不能推断某条命令的积压。Windows 当前明确不支持此查询，非零 backpressure_bytes 被拒绝，get_config 会报告能力。两平台普通发送仍使用 Write/SSH 窗口流控和超时。队列低于阈值只是允许尝试写入，不保证整条消息立刻写完或远端已处理。
 
-最多 32 会话、32 tool workers、64 输出帧；输入 JSON 帧上限 12MiB+128KiB，供转义后的最大输入使用。stdio 调度、远端操作与输出写入分离；stdout 消费者阻塞 3s 后结束服务，避免队头阻塞和无限 writer。重启后须重新连接。关闭不等待活动操作，且不回吐正文。认证字段审计脱敏、文件权限 0600，但 command/data 仍可能包含秘密。Telnet 是明文。
+最多 32 会话、32 tool workers、64 输出帧；输入 JSON 帧上限 12MiB+128KiB，供转义后的最大输入使用。stdio 调度、远端操作与输出写入分离；stdout 消费者阻塞 3s 后结束服务，避免队头阻塞和无限 writer。重启后可显式 restore，再按需 reconnect。关闭不等待活动操作，且不回吐正文。认证字段审计脱敏、文件权限 0600，但 command/data 仍可能包含秘密。Telnet 是明文。
 
 ## 构建与验证
 
@@ -638,7 +649,7 @@ sh scripts/build.sh
 
 ### 文件传输与 SSH 隧道
 
-新增五个工具，总计 30 个。均复用已有 SSH 连接及跳板链路，适用于 SSH exec/stream，不支持 Telnet。
+这五个工具均复用已有 SSH 连接及跳板链路，适用于 SSH exec/stream，不支持 Telnet。
 
 - `get_file(session, src, dst?, backend?, overwrite?)`：远端普通文件下载到 keepsess 所在机器。省略 dst 时创建系统临时目录，返回 JSON 中的绝对 dst。文件由调用者使用后删除。
 - `put_file(session, src, dst, backend?, overwrite?)`：上传本地普通文件。路径均是文件，不自动创建父目录，不支持目录递归或续传。

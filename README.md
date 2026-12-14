@@ -58,16 +58,18 @@ with Keepsess() as ks:
     print(result.output, result.exit_code)
 ```
 
-提供全部 30 个同名方法、dataclass 点语法结果及同步/异步客户端，零 Python 运行时依赖。每个客户端独立建连，退出上下文时关闭连接。详见 [Python SDK](python/README.md)。
+提供全部 31 个同名方法、dataclass 点语法结果及同步/异步客户端，零 Python 运行时依赖。每个客户端独立建连，退出上下文时关闭连接。详见 [Python SDK](python/README.md)。
 
 当前工具契约为 `2`：服务端工具名使用 `connect` / `exec`，删除旧 `sess_` 前缀；客户端可自动加 `keepsess_`。升级后刷新工具列表、更新 skill 和 Python 调用。`initialize._meta` / `list` 展示 `api_contract` 及 `instance_id`。
 
 MCP 每次新建连接都必须显式传 `mode`。人类在网页新开的 Shell 默认使用 `stream`。可在 `~/.keepsess.toml` 配置命名连接配方，再显式 `connect(profile="server", mode="exec")` 建立新连接；不会恢复旧 session 或重放输入。配置示例见 [使用文档](docs/usage.md#命名连接-profile)。
 
+Agent 重启后，在空实例中调用 `restore(instance_id="之前的ID")`，可以接续同一份 Web 历史并取回仍保留的会话、名称和配置。会话保持断开，按需显式 `reconnect(session="s1")`。从之前的工具结果或 Web 归档获取 ID。详见[实例恢复](docs/usage.md#实例恢复)。
+
 ## 核心使用规则
 
 - 普通服务器用 SSH `mode="exec"`，以 SSH 退出状态判断完成；网络设备、持久 shell 和 Telnet 用 `mode="stream"` 配合 send/read。
-- 所有配置参数放在顶层；connect/configure 修改会话默认值，操作参数只影响本次。全部 30 个工具统一可发现，提供完整参数说明，无需切换发现分组。
+- 所有配置参数放在顶层；connect/configure 修改会话默认值，操作参数只影响本次。全部 31 个工具统一可发现，提供完整参数说明，无需切换发现分组。
 - `help()` 列目录，`help(topic="exec")` 查看工具，`query` 搜索内置帮助。
 - Python 优先 `send_text` / `sendline_text`：普通字符串已解释 `"\r"`、`"\x03"`。仅在需要显式解码可见转义文本时使用 `*_escaped`；`line_end` 配置仍使用可见转义，例如 `r"\r"`。
 - 会话默认连续 2h 无操作且无活跃任务后回收，可用 session_idle_timeout_ms=0 禁用。exec 仅在恰好保留一个会话时可省略 session，多会话必须明确指定。
@@ -78,7 +80,7 @@ MCP 每次新建连接都必须显式传 `mode`。人类在网页新开的 Shell
 
 人类 Web 页面支持桌面端近期稳定版 Chromium 内核浏览器（Chrome、Edge）。实例可通过下拉列表各条目右侧的编辑图标设置人类名称，优先显示，AI 命名在下方以小字展示；清空人类名称后恢复显示 AI 名称。两者独立保存，活动与归档实例均可修改，刷新或 daemon 重启后保留。实例以名称和本地时间显示；背景与呼吸光点表示进程连接仍活动，亮色边框表示当前选择。启用减少动态效果时使用静态标识。新进程 instance_id 使用 Bitcoin Base58，旧归档 ID 保持兼容。
 
-`serve` 默认加入每用户共享 Web daemon，入口通常为 `http://127.0.0.1:8765/`；实际地址可用 `keepsess daemon status` 查询。页面列出活动实例、会话和任务，默认只读；观察不消耗 MCP/Python 的读取游标。进程退出后保留归档，连接不会恢复。活动实例优先于归档；会话按已连接/连接中、已关闭/断开、首次连接失败排列，失败记录默认折叠，点击“连接失败（N）”查看。排序不会切换当前选择。
+`serve` 默认加入每用户共享 Web daemon，入口通常为 `http://127.0.0.1:8765/`；实际地址可用 `keepsess daemon status` 查询。页面列出活动实例、会话和任务，默认只读；观察不消耗 MCP/Python 的读取游标。进程退出后保留归档，连接不会自动恢复。活动实例优先于归档；会话按已连接/连接中、已关闭/断开、首次连接失败排列，失败记录默认折叠，点击“连接失败（N）”查看。排序不会切换当前选择。
 
 从未产生 session 记录的实例不显示，正常退出并完成历史写入后清理空目录；连接失败也算 session 记录。异常退出的空目录仅在确认写入者已结束、历史完整且可在有界检查内确认无 session 时清理；旧归档缺少所有者锁或历史不完整时保留。daemon 暂时断连不会触发删除。
 
@@ -90,7 +92,7 @@ MCP 每次新建连接都必须显式传 `mode`。人类在网页新开的 Shell
 
 SSH 默认跳过主机密钥验证；显式设置 `host_key` 或 `known_hosts` 启用。Telnet 为明文。历史可能包含终端输入的密码，不要提交凭据、审计日志、历史、本地配置或内部令牌。Web 对外提供服务时应配置认证代理。
 
-[完整使用参考与30工具目录](docs/usage.md) · [AI skill](skills/keepsess/SKILL.md) · [历史验证记录](VALIDATION.md)
+[完整使用参考与31工具目录](docs/usage.md) · [AI skill](skills/keepsess/SKILL.md) · [历史验证记录](VALIDATION.md)
 
 当前调用以使用参考、tools/list 和 help 为准；验证记录及现场反馈中的历史节保留当时行为，不能作为当前参数规范。
 

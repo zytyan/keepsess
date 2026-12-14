@@ -185,6 +185,7 @@ type Manager struct {
 	instanceID             string
 	instanceName           string
 	instanceNamingPrompted bool
+	shutdown               bool
 	sessionNames           map[string]string
 	mu                     sync.Mutex
 	sessions               map[string]*Session
@@ -215,10 +216,13 @@ func (m *Manager) Get(id string) (*Session, error) {
 	if disposed {
 		m.rememberLocked(id, reason)
 		delete(m.sessions, id)
+		m.checkpointLocked()
 		return nil, m.sessionErrorLocked(id)
 	}
 	return s, nil
 }
+
+var ErrNoSession = errors.New("no retained session; use restore after restart or connect for a new session; nothing sent")
 
 // uniqueExecSession selects among all retained sessions, including disconnected
 // and stream sessions. Never infer a target from protocol, mode or connectivity.
@@ -233,6 +237,7 @@ func (m *Manager) uniqueExecSession() (*Session, error) {
 		if disposed {
 			m.rememberLocked(id, reason)
 			delete(m.sessions, id)
+			m.checkpointLocked()
 			continue
 		}
 		if selected != nil {
@@ -241,24 +246,21 @@ func (m *Manager) uniqueExecSession() (*Session, error) {
 		selected = s
 	}
 	if selected == nil {
-		return nil, errors.New("no retained session; use connect first; nothing sent")
+		return nil, ErrNoSession
 	}
 	return selected, nil
 }
-func (m *Manager) Connect(ctx context.Context, o Options) (Result, error) {
-	if o.Profile != "" {
-		return Result{}, errors.New("resolve a named connection profile before connecting; nothing sent")
-	}
-	ctx, cancel := context.WithTimeout(ctx, CallLimit)
-	defer cancel()
+
+// validateRoute owns the hop slice and normalizes jump ports. It never dials.
+func (o *Options) validateRoute() error {
 	if o.Protocol != "ssh" && o.Protocol != "telnet" {
-		return Result{}, errors.New("protocol must be ssh or telnet")
+		return errors.New("protocol must be ssh or telnet")
 	}
 	if o.Host == "" || o.Port < 1 || o.Port > 65535 {
-		return Result{}, errors.New("host and port (1..65535) required")
+		return errors.New("host and port (1..65535) required")
 	}
 	if len(o.SSHJumps) > 8 {
-		return Result{}, errors.New("ssh_jumps supports at most 8 SSH hops")
+		return errors.New("ssh_jumps supports at most 8 SSH hops")
 	}
 	// Own the slice before defaulting or retaining it for explicit reconnect.
 	o.SSHJumps = append([]SSHJump(nil), o.SSHJumps...)
@@ -268,13 +270,25 @@ func (m *Manager) Connect(ctx context.Context, o Options) (Result, error) {
 			j.Port = 22
 		}
 		if j.Host == "" || j.Port < 1 || j.Port > 65535 || j.Username == "" || (j.Password == "" && j.Keyfile == "") {
-			return Result{}, fmt.Errorf("SSH jump %d requires host, port 1..65535 (default 22), username and password or keyfile", i+1)
+			return fmt.Errorf("SSH jump %d requires host, port 1..65535 (default 22), username and password or keyfile", i+1)
 		}
 	}
 	if (o.Mode != "stream" && o.Mode != "exec") || (o.Protocol == "telnet" && o.Mode != "stream") {
-		return Result{}, errors.New("mode must be stream or exec; Telnet requires stream")
+		return errors.New("mode must be stream or exec; Telnet requires stream")
 	}
 	if err := validateName(o.Name); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *Manager) Connect(ctx context.Context, o Options) (Result, error) {
+	if o.Profile != "" {
+		return Result{}, errors.New("resolve a named connection profile before connecting; nothing sent")
+	}
+	ctx, cancel := context.WithTimeout(ctx, CallLimit)
+	defer cancel()
+	if err := o.validateRoute(); err != nil {
 		return Result{}, err
 	}
 	cfg, err := applyConfig(DefaultConfig(o.Protocol), o.Config, false)
@@ -293,6 +307,7 @@ func (m *Manager) Connect(ctx context.Context, o Options) (Result, error) {
 	}
 	m.opening++
 	m.nextID++
+	m.checkpointLocked()
 	id := fmt.Sprintf("s%d", m.nextID)
 	if o.Name != "" {
 		m.sessionNames[o.Name] = id
@@ -336,6 +351,7 @@ func (m *Manager) Connect(ctx context.Context, o Options) (Result, error) {
 	m.instanceNamingPrompted = true
 	instanceName := m.instanceName
 	connectionWarning := m.recordConnectionLocked(s, o)
+	m.checkpointLocked()
 	m.mu.Unlock()
 	s.record("session", nil, "", "", nil)
 	go m.watch(s)
@@ -531,6 +547,7 @@ func (m *Manager) watch(s *Session) {
 			if m.sessions[s.id] == s {
 				m.rememberLocked(s.id, reason)
 				delete(m.sessions, s.id)
+				m.checkpointLocked()
 			}
 			m.mu.Unlock()
 			return
@@ -549,6 +566,7 @@ func (m *Manager) Close(id string) (Result, error) {
 	}
 	m.rememberLocked(id, "explicit_close")
 	delete(m.sessions, id)
+	m.checkpointLocked()
 	if cancel := m.pending[id]; cancel != nil {
 		cancel()
 	}
@@ -575,6 +593,7 @@ func (m *Manager) CloseAll() {
 	m.sessions = make(map[string]*Session)
 	m.sessionNames = make(map[string]string)
 	m.generation++
+	m.checkpointLocked()
 	for _, cancel := range m.pending {
 		cancel()
 	}
@@ -605,6 +624,7 @@ func (m *Manager) List() []Result {
 		if disposed {
 			m.rememberLocked(id, reason)
 			delete(m.sessions, id)
+			m.checkpointLocked()
 			continue
 		}
 		out = append(out, s.status())
@@ -686,6 +706,7 @@ func (m *Manager) Configure(id string, p ConfigPatch) (ConfigResult, error) {
 	}
 	s.lastUse = time.Now()
 	s.mu.Unlock()
+	m.checkpoint()
 	return ConfigResult{Session: s.id, Config: cfg}, nil
 }
 func (s *Session) setKeepalive(ms int64) error {
@@ -987,7 +1008,7 @@ func (m *Manager) Reconnect(parent context.Context, id string) (Result, error) {
 	old.base, old.cursor = old.total, old.total
 	old.discardTasksLocked()
 	old.mu.Unlock()
-	next := &Session{events: old.events, epoch: old.epoch + 1, id: id, name: old.name, peer: previousPeer, protocol: old.protocol, mode: old.mode, options: o, config: cfg,
+	next := &Session{events: old.events, epoch: old.epoch + 1, nextTunnel: old.nextTunnel, id: id, name: old.name, peer: previousPeer, protocol: old.protocol, mode: old.mode, options: o, config: cfg,
 		last: time.Now(), lastUse: time.Now(), connected: true, notify: make(chan struct{}, 1), done: make(chan struct{})}
 	next.record("connecting", nil, "", "", nil)
 	dialCtx, stop := context.WithTimeout(ctx, cfg.Duration(cfg.ConnectTimeoutMS))
@@ -1021,6 +1042,7 @@ func (m *Manager) Reconnect(parent context.Context, id string) (Result, error) {
 		if err == nil {
 			connectionWarning = m.recordConnectionLocked(next, o)
 		}
+		m.checkpointLocked()
 	}
 	m.mu.Unlock()
 	if !valid {

@@ -59,6 +59,9 @@ func (s *Session) recordSourceLocked(kind string, data []byte, command, cwd stri
 		Epoch: s.epoch, Name: s.name, Protocol: s.protocol, Mode: s.mode,
 		Encoding: s.config.Encoding, ReadOnly: s.config.ReadOnly, Disposed: s.disposed,
 		Command: command, Cwd: cwd, Status: eventResult(s.statusLocked())}
+	if e.Status.DisconnectReason == "restored" {
+		e.EverConnected = true
+	}
 	if kind == "connecting" {
 		e.Status.Connected = false
 	}

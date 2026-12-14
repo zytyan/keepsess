@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from .models import (ConfigResult, ConnectResult, ExecResult, FileResult,
-                     HelpResult, ReadResult, Result, SendResult, SessionList,
+                     HelpResult, ReadResult, RestoreResult, Result, SendResult, SessionList,
                      TaskList, TunnelResult)
 
 
@@ -225,6 +225,16 @@ class SyncMethods:
             'write_timeout_ms': write_timeout_ms,
         }
         return self._invoke('connect', arguments)
+
+    def restore(
+        self, *,
+        instance_id: str,
+    ) -> RestoreResult:
+        'Explicitly resume an inactive local instance by its previous instance_id from earlier tool results. Requires an empty instance and a saved snapshot in the same history directory. Restores retained session IDs, names and settings offline. No automatic reconnect, input, tasks, tunnels or terminal buffers. Inspect sessions, then reconnect explicitly if needed. Never guess IDs or replay input. Active owners are rejected.'
+        arguments = {
+            'instance_id': instance_id,
+        }
+        return self._invoke('restore', arguments)
 
     def reconnect(
         self, *,
@@ -1476,6 +1486,16 @@ class AsyncMethods:
             'write_timeout_ms': write_timeout_ms,
         }
         return await self._invoke('connect', arguments)
+
+    async def restore(
+        self, *,
+        instance_id: str,
+    ) -> RestoreResult:
+        'Explicitly resume an inactive local instance by its previous instance_id from earlier tool results. Requires an empty instance and a saved snapshot in the same history directory. Restores retained session IDs, names and settings offline. No automatic reconnect, input, tasks, tunnels or terminal buffers. Inspect sessions, then reconnect explicitly if needed. Never guess IDs or replay input. Active owners are rejected.'
+        arguments = {
+            'instance_id': instance_id,
+        }
+        return await self._invoke('restore', arguments)
 
     async def reconnect(
         self, *,

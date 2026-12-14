@@ -221,7 +221,7 @@ func (a *AttachListener) handle(conn net.Conn) {
 
 	connCtx, cancel := context.WithCancel(a.ctx)
 	defer cancel()
-	_ = a.server.serve(connCtx, reader, conn, false)
+	_ = a.server.serve(context.WithValue(connCtx, attachedClient{}, true), reader, conn, false)
 }
 
 func readBoundedLine(r *bufio.Reader, limit int) ([]byte, error) {
