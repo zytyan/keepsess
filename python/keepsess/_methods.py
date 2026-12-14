@@ -21,7 +21,7 @@ class SyncMethods:
         session: str | None = None,
         session_id: str | None = None,
     ) -> FileResult:
-        'Transfer one regular file over existing SSH (exec or stream), including jumps. Local paths refer to keepsess host. 110s deadline; cancellation may close shared transport. Upload is read_only guarded; publishes by rename/link, requiring remote filesystem support. SFTP no-clobber requires hardlink extension; overwrite requires posix-rename. No recursive copy or automatic resume.'
+        'Transfer one regular file over existing SSH (exec or stream), including jumps. Local paths refer to keepsess host. 110s deadline; cancellation may close shared transport. No recursive copy or automatic resume. Download creates missing local parent directories. Supply a filename or omit dst for a temporary file. Newly created directories may remain after failure.'
         arguments = {
             'src': src,
             'backend': backend,
@@ -41,7 +41,7 @@ class SyncMethods:
         session: str | None = None,
         session_id: str | None = None,
     ) -> FileResult:
-        'Transfer one regular file over existing SSH (exec or stream), including jumps. Local paths refer to keepsess host. 110s deadline; cancellation may close shared transport. Upload is read_only guarded; publishes by rename/link, requiring remote filesystem support. SFTP no-clobber requires hardlink extension; overwrite requires posix-rename. No recursive copy or automatic resume.'
+        'Transfer one regular file over existing SSH (exec or stream), including jumps. Local paths refer to keepsess host. 110s deadline; cancellation may close shared transport. No recursive copy or automatic resume. Upload requires an existing remote parent directory and is read_only guarded. Publishes by rename/link, requiring remote filesystem support. SFTP no-clobber requires hardlink extension; overwrite requires posix-rename.'
         arguments = {
             'dst': dst,
             'src': src,
@@ -1282,7 +1282,7 @@ class AsyncMethods:
         session: str | None = None,
         session_id: str | None = None,
     ) -> FileResult:
-        'Transfer one regular file over existing SSH (exec or stream), including jumps. Local paths refer to keepsess host. 110s deadline; cancellation may close shared transport. Upload is read_only guarded; publishes by rename/link, requiring remote filesystem support. SFTP no-clobber requires hardlink extension; overwrite requires posix-rename. No recursive copy or automatic resume.'
+        'Transfer one regular file over existing SSH (exec or stream), including jumps. Local paths refer to keepsess host. 110s deadline; cancellation may close shared transport. No recursive copy or automatic resume. Download creates missing local parent directories. Supply a filename or omit dst for a temporary file. Newly created directories may remain after failure.'
         arguments = {
             'src': src,
             'backend': backend,
@@ -1302,7 +1302,7 @@ class AsyncMethods:
         session: str | None = None,
         session_id: str | None = None,
     ) -> FileResult:
-        'Transfer one regular file over existing SSH (exec or stream), including jumps. Local paths refer to keepsess host. 110s deadline; cancellation may close shared transport. Upload is read_only guarded; publishes by rename/link, requiring remote filesystem support. SFTP no-clobber requires hardlink extension; overwrite requires posix-rename. No recursive copy or automatic resume.'
+        'Transfer one regular file over existing SSH (exec or stream), including jumps. Local paths refer to keepsess host. 110s deadline; cancellation may close shared transport. No recursive copy or automatic resume. Upload requires an existing remote parent directory and is read_only guarded. Publishes by rename/link, requiring remote filesystem support. SFTP no-clobber requires hardlink extension; overwrite requires posix-rename.'
         arguments = {
             'dst': dst,
             'src': src,

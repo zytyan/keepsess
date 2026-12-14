@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -45,10 +46,17 @@ func TestFileExecAndSCPBinary(t *testing.T) {
 		if e != nil || r["complete"] != true {
 			t.Fatalf("%s: %v %v", backend, r, e)
 		}
-		dst := filepath.Join(dir, "download-"+backend)
+		parent := filepath.Join(dir, "download-"+backend)
+		dst := filepath.Join(parent, "nested", "file.bin")
 		r, e = m.Transfer(context.Background(), false, FileRequest{Session: id, Src: remote, Dst: dst, Backend: backend})
-		if e != nil || r["complete"] != true {
+		if e != nil || r["complete"] != true || r["dst"] != dst {
 			t.Fatalf("%s: %v %v", backend, r, e)
+		}
+		for _, path := range []string{parent, filepath.Dir(dst)} {
+			st, err := os.Stat(path)
+			if err != nil || !st.IsDir() || (runtime.GOOS != "windows" && st.Mode().Perm() != 0700) {
+				t.Fatalf("unexpected download directory %q: %v %v", path, st, err)
+			}
 		}
 		again, err := m.Transfer(context.Background(), true, FileRequest{Session: id, Src: src, Dst: remote, Backend: backend})
 		if err == nil && again["complete"] == true {
@@ -66,6 +74,21 @@ func TestFileExecAndSCPBinary(t *testing.T) {
 		if _, e = m.Transfer(context.Background(), false, FileRequest{Session: id, Src: remote, Dst: dst, Backend: "exec"}); e == nil {
 			t.Fatal("clobbered destination")
 		}
+	}
+	missing := filepath.Join(dir, "missing")
+	for _, dst := range []string{dir, missing + "/", missing + "/.", missing + "/.."} {
+		for _, overwrite := range []bool{false, true} {
+			_, err := m.Transfer(context.Background(), false, FileRequest{Session: id, Src: src, Dst: dst, Backend: "exec", Overwrite: overwrite})
+			if err != errDownloadDirectory {
+				t.Fatalf("directory dst %q, overwrite=%v: %v", dst, overwrite, err)
+			}
+		}
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Fatal("directory-only dst created a path", err)
+	}
+	if _, err := m.Transfer(context.Background(), false, FileRequest{Session: id, Src: src, Dst: filepath.Join(src, "out"), Backend: "exec"}); err == nil {
+		t.Fatal("accepted a regular file as a parent directory")
 	}
 	m.Configure(id, cfg(map[string]any{"read_only": true}))
 	if _, e := m.Transfer(context.Background(), true, FileRequest{Session: id, Src: src, Dst: src, Backend: "exec"}); e == nil {

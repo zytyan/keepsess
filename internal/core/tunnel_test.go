@@ -254,6 +254,23 @@ func TestAllTunnelModesAndSFTP(t *testing.T) {
 			os.Remove(temp)
 		}
 	}
+	nested := filepath.Join(dir, "new", "subdir", "download")
+	r, e = m.Transfer(context.Background(), true, FileRequest{Session: id, Src: src, Dst: nested, Backend: "sftp"})
+	if e == nil && r["error"] == nil {
+		t.Fatal("upload created remote parents", r)
+	}
+	if _, err := os.Stat(filepath.Dir(nested)); !os.IsNotExist(err) {
+		t.Fatal("remote directory should still be absent", err)
+	}
+	if _, err := m.Configure(id, cfg(map[string]any{"read_only": true})); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		r, e = m.Transfer(context.Background(), false, FileRequest{Session: id, Src: dst, Dst: nested, Backend: "sftp", Overwrite: true})
+		if e != nil || r["complete"] != true || r["dst"] != nested {
+			t.Fatal(r, e)
+		}
+	}
 	r, e = m.Transfer(context.Background(), false, FileRequest{Session: id, Src: dst, Backend: "auto"})
 	if e != nil || r["complete"] != true {
 		t.Fatal(r, e)

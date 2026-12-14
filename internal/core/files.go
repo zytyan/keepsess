@@ -66,9 +66,44 @@ func shellPath(p string) string {
 }
 func validFilePath(p string) bool { return p != "" && !strings.ContainsAny(p, "\x00\r\n") }
 
+var errDownloadDirectory = errors.New("get_file dst must include a filename, not a directory")
+
+func createDownloadTemp(dst string, overwrite bool) (*os.File, error) {
+	dir := filepath.Dir(dst)
+	info, err := os.Lstat(dst)
+	switch {
+	case os.IsNotExist(err):
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return nil, err
+		}
+	case err != nil:
+		return nil, err
+	default:
+		if info.Mode()&os.ModeSymlink != 0 {
+			info, err = os.Stat(dst)
+			if err != nil && !os.IsNotExist(err) {
+				return nil, err
+			}
+		}
+		if info != nil && info.IsDir() {
+			return nil, errDownloadDirectory
+		}
+		if !overwrite {
+			return nil, errors.New("destination exists")
+		}
+	}
+	return os.CreateTemp(dir, ".keepsess-*")
+}
+
 func (m *Manager) Transfer(ctx context.Context, put bool, r FileRequest) (map[string]any, error) {
 	if !validFilePath(r.Src) || (put && !validFilePath(r.Dst)) || (r.Dst != "" && !validFilePath(r.Dst)) {
 		return nil, errors.New("src/dst must be file paths without NUL/newlines")
+	}
+	if !put && r.Dst != "" {
+		// Abs cleans trailing separators and dot components, hiding directory intent.
+		if _, name := filepath.Split(r.Dst); name == "" || name == "." || name == ".." {
+			return nil, errDownloadDirectory
+		}
 	}
 	if r.Backend == "" {
 		r.Backend = "auto"
@@ -144,15 +179,8 @@ func (m *Manager) Transfer(ctx context.Context, put bool, r FileRequest) (map[st
 			r.Dst, e = filepath.Abs(r.Dst)
 			result["dst"] = r.Dst
 		}
-		if e == nil && !r.Overwrite {
-			if _, err := os.Lstat(r.Dst); err == nil {
-				e = errors.New("destination exists")
-			} else if !os.IsNotExist(err) {
-				e = err
-			}
-		}
 		if e == nil {
-			local, e = os.CreateTemp(filepath.Dir(r.Dst), ".keepsess-*")
+			local, e = createDownloadTemp(r.Dst, r.Overwrite)
 			if e == nil {
 				defer local.Close()
 				temp = local.Name()

@@ -443,14 +443,19 @@ func buildDefinitions() map[string]map[string]any {
 	for _, name := range []string{"get_file", "put_file"} {
 		p := session()
 		p["src"] = str("Source file path; get: remote, put: local to keepsess process")
-		p["dst"] = str("Destination file path; get may omit for an automatically created local temporary path; put requires remote path")
 		p["backend"] = map[string]any{"type": "string", "enum": []string{"auto", "sftp", "scp", "exec"}, "default": "auto", "description": "Auto probes SFTP then SCP then raw SSH exec. Never retries a started transfer. No PTY or Bash login wrapper."}
 		p["overwrite"] = map[string]any{"type": "boolean", "default": false, "description": "Permit destination overwrite. Uploads stage beside the destination; failures may leave a temporary_path. No automatic replay."}
 		required := []string{"session", "src"}
+		desc := "Transfer one regular file over existing SSH (exec or stream), including jumps. Local paths refer to keepsess host. 110s deadline; cancellation may close shared transport. No recursive copy or automatic resume. "
 		if name == "put_file" {
 			required = append(required, "dst")
+			p["dst"] = str("Remote destination file path including filename. Its parent directory must already exist.")
+			desc += "Upload requires an existing remote parent directory and is read_only guarded. Publishes by rename/link, requiring remote filesystem support. SFTP no-clobber requires hardlink extension; overwrite requires posix-rename."
+		} else {
+			p["dst"] = str("Local destination file path including filename. Missing parent directories are created recursively (0700 on Unix). Directories and trailing separators are rejected. Omit for an absolute temporary path.")
+			desc += "Download creates missing local parent directories. Supply a filename or omit dst for a temporary file. Newly created directories may remain after failure."
 		}
-		add(name, "Transfer one regular file over existing SSH (exec or stream), including jumps. Local paths refer to keepsess host. 110s deadline; cancellation may close shared transport. Upload is read_only guarded; publishes by rename/link, requiring remote filesystem support. SFTP no-clobber requires hardlink extension; overwrite requires posix-rename. No recursive copy or automatic resume.", p, required...)
+		add(name, desc, p, required...)
 	}
 	p := session()
 	p["type"] = map[string]any{"type": "string", "enum": []string{"local", "remote", "dynamic", "remote_dynamic"}, "description": "local: listen on keepsess and connect target from SSH server; remote: listen on SSH server and connect target from keepsess; dynamic: local SOCKS5 CONNECT; remote_dynamic: remote SOCKS5 CONNECT. target_host/target_port required only for local/remote."}

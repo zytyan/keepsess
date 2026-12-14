@@ -297,7 +297,7 @@ JSON/JSONC 合并保留注释、尾逗号与其他字段；TOML 对已识别服�
 | task_close_stdin | handle；向 interactive 任务发送 SSH stdin EOF，不消费输出、不关闭连接 |
 | close | session；关闭并丢弃该连接和缓冲，不返回终端正文 |
 | close_all | 无参数；关闭并丢弃全部连接和缓冲，不返回终端正文 |
-| get_file | session、src、dst?、backend?、overwrite?；下载一个普通文件，省略 dst 时返回本机绝对临时路径 |
+| get_file | session、src、dst?、backend?、overwrite?；下载一个普通文件，自动创建缺失的本机父目录，省略 dst 时返回本机绝对临时路径 |
 | put_file | session、src、dst、backend?、overwrite?；上传一个普通文件，受 read_only 保护 |
 | tunnel_open | session、type、bind_host?、bind_port?、target_host?、target_port?；建立 TCP/SOCKS5 CONNECT 监听，受 read_only 保护 |
 | tunnel_list | session；列出隧道句柄、监听地址和活动连接 |
@@ -651,8 +651,8 @@ sh scripts/build.sh
 
 这五个工具均复用已有 SSH 连接及跳板链路，适用于 SSH exec/stream，不支持 Telnet。
 
-- `get_file(session, src, dst?, backend?, overwrite?)`：远端普通文件下载到 keepsess 所在机器。省略 dst 时创建系统临时目录，返回 JSON 中的绝对 dst。文件由调用者使用后删除。
-- `put_file(session, src, dst, backend?, overwrite?)`：上传本地普通文件。路径均是文件，不自动创建父目录，不支持目录递归或续传。
+- `get_file(session, src, dst?, backend?, overwrite?)`：远端普通文件下载到 keepsess 所在机器。指定 `dst` 时必须包含文件名，例如 `reports/router/config.txt`。缺失的本地父目录会逐级创建（Unix 权限 0700），已有目录权限不变。传入目录或以路径分隔符结尾会报错，即使 `overwrite=true` 也一样。下载失败时新建的父目录可能保留。省略 dst 时创建系统临时目录，返回 JSON 中的绝对 dst。文件由调用者使用后删除。
+- `put_file(session, src, dst, backend?, overwrite?)`：上传本地普通文件。远端目标必须包含文件名，不自动创建远端父目录，不支持目录递归或续传。
 - backend 默认 auto：探测 SFTP，随后传统 SCP，最后 SSH exec 原始字节流。无覆盖上传在 auto 下优先使用 exec 而非 SCP。远端分别需要 SFTP subsystem、scp 命令或 POSIX shell/cat/wc；发布还需 mv 或 ln/rm。无 PTY、无 Bash login 包装，不污染终端历史。只在传输开始前选择后端，失败不自动重传。
 - overwrite 默认 false。上传先写同目录临时文件，再发布；失败返回 temporary_path 供检查/清理，可能保留部分临时文件。SFTP 无覆盖发布需要 hardlink 扩展，覆盖需要 posix-rename 扩展，不支持时明确失败。下载先写本地临时文件，成功才发布；无覆盖发布需要本地硬链接支持。
 - 单次传输最多 110 秒；超时/取消可能关闭共享 SSH transport，影响其他任务，须检查状态并显式 reconnect。bytes_transferred 是本地复制确认数，不是远端持久化证明；缺失 SSH exit-status 返回失败/未知，不假定成功。
