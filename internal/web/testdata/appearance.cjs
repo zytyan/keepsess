@@ -4,13 +4,16 @@ const paint=require('./highlight-paint.cjs');
 (async()=>{
  const browser=await launch({headless:true,ignoreDefaultArgs:['--hide-scrollbars'],args:['--no-sandbox']});
  try{
-  const page=await browser.newPage({viewport:{width:1500,height:1100},deviceScaleFactor:1}),errors=[];
+  // The pixel checks use the dark ANSI palette and its contrast-adjusted colors.
+  // Keep the app in system mode and make Chromium's OS preference deterministic.
+  const page=await browser.newPage({viewport:{width:1500,height:1100},deviceScaleFactor:1,colorScheme:'dark'}),errors=[];
   if(process.env.KEEPSESS_HIGHLIGHT_FALLBACK==='1')await page.route('**/keyword-layer.js',route=>route.fulfill({body:'class DOMKeywordLayer{static supported(){return false;}}',contentType:'application/javascript'}));
   page.setDefaultTimeout(7000);
   page.on('pageerror',e=>errors.push(e.message));
   if(process.env.KEEPSESS_HIGHLIGHT_FALLBACK==='1')await page.route('**/vendor/addon-webgl.js',route=>route.fulfill({body:'var WebglAddon={WebglAddon:class{constructor(){throw Error("GPU disabled by fixture")}}}',contentType:'application/javascript'}));
   await page.goto(process.argv[2]);await page.waitForFunction(()=>typeof terminal!=='undefined'&&terminal&&terminalHighlights.size>0&&!replaying);
   await paint.install(page);
+  assert.equal(await page.getAttribute('html','data-theme'),'dark');
   assert.equal(await page.evaluate(()=>terminal.options.minimumContrastRatio),4.5);
   await page.evaluate(()=>new Promise(resolve=>{terminal.reset();terminal.write('中文 ERROR 192.168.1.2\r\n0 errors\r\n\x1b[35mERROR\x1b[0m\r\n',resolve);}));
   await page.waitForFunction(()=>[...terminalHighlights].some(h=>h.term===terminal&&h.decorations.length>=2));
