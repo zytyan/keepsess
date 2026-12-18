@@ -123,7 +123,7 @@ func RestoredManager(snap Snapshot, records map[string]ConnectionRecord) (*Manag
 			m.sessionNames[saved.Name] = saved.ID
 		}
 		m.sessions[saved.ID] = &Session{id: saved.ID, name: saved.Name, mode: r.Mode, protocol: r.Protocol, config: cfg, options: o, epoch: saved.Epoch + 1, nextTunnel: saved.NextTunnel,
-			notify: make(chan struct{}, 1), done: make(chan struct{}), last: time.Now(), lastUse: time.Now()}
+			notify: make(chan struct{}, 1), done: make(chan struct{}), last: time.Now()}
 	}
 	return m, nil
 }
@@ -138,7 +138,6 @@ func (m *Manager) StartRestored() {
 	for _, s := range m.sessions {
 		s.events = m.events
 		s.disconnectWith("restored", "")
-		go m.watch(s)
 	}
 	m.checkpointLocked()
 }

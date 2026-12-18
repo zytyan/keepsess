@@ -157,7 +157,7 @@ func (s *Server) call(ctx context.Context, p json.RawMessage) any {
 	if r, ok := v.(core.Result); ok {
 		if r.DisconnectReason == "unknown_handle" {
 			r.AvailableProfiles = s.profileNames()
-			r.Guidance = "This instance does not retain that reference; closure, expiry, an instance change or a wrong reference are possible. Inspect list. A named profile explicitly creates a new connection; never replay earlier input."
+			r.Guidance = "This instance does not retain that session. Check list for the current instance and session names. A named profile explicitly creates a new connection; never replay earlier input."
 			if s.Manager.Empty() {
 				r.NextAction, r.Guidance, r.InputState = "restore", restoreHint, "not_sent"
 			}
@@ -416,7 +416,7 @@ func configProperties(override bool) map[string]any {
 	descriptions := core.ConfigDescriptions()
 	props := map[string]any{}
 	for k, desc := range descriptions {
-		if override && (k == "connect_timeout_ms" || k == "session_idle_timeout_ms" || k == "tcp_keepalive_ms" || k == "ssh_keepalive_ms" || k == "ssh_keepalive_timeout_ms" || k == "read_only") {
+		if override && (k == "connect_timeout_ms" || k == "tcp_keepalive_ms" || k == "ssh_keepalive_ms" || k == "ssh_keepalive_timeout_ms" || k == "read_only") {
 			continue
 		}
 		if k == "read_only" || k == "term_on_timeout" || k == "strip_ansi" {
@@ -518,7 +518,7 @@ func buildDefinitions() map[string]map[string]any {
 		map[string]any{"required": []string{"session"}, "not": map[string]any{"required": []string{"instance_name"}}},
 	}
 	add("get_config", "All effective settings with units, descriptions and actual platform TCP queue capability; no credentials.", session(), "session")
-	add("list", "List retained process-local sessions, names, transport/exec state, instance_id, api_contract, available_profiles (names only) and shared Web URL/status without consuming output. For unknown handles, inspect this list and task_list before any further input; handles may have closed, expired or belonged to a previous process. Never replay commands to recreate missing state.", map[string]any{})
+	add("list", "List retained process-local sessions, names, transport/exec state, instance_id, api_contract, available_profiles (names only) and shared Web URL/status without consuming output. Sessions never expire from inactivity. Use close or close_all to release them. For unknown handles, inspect this list and task_list before any further input. Never replay commands to recreate missing state.", map[string]any{})
 	add("close", "Discard this connection, all task handles and all buffers. Remote programs are not guaranteed to terminate. No terminal output returned; subsequent reads fail. Does not wait for readers/writers.", session(), "session")
 	add("close_all", "Close every session, discard buffers, tasks and private reconnect parameters; cancel pending connects/reconnects so closed handles cannot reappear. Remote programs may keep running. No terminal output returned.", map[string]any{})
 	add("task_close_stdin", "Send SSH stdin EOF to an interactive exec task, leaving stdout/stderr and exit status readable. This is not a Ctrl-D byte or termination signal. read_only blocks it. Idempotent once closed; no output consumed. Bounded by write_timeout_ms; stalled/cancelled writes close shared transport and leave outcomes unknown.", map[string]any{"handle": str("Interactive exec task ID (taskN) or current name alias, from exec started with interactive=true. Not a session ID.")}, "handle")

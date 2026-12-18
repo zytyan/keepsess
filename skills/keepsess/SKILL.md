@@ -69,7 +69,7 @@ Discovery/help show one preferred field per meaning; field descriptions list ali
 - exec/task_wait: prefer timeout_ms; accept exec_timeout_ms, execution_timeout_ms, exec_total_timeout_ms.
 - connect/configure: prefer exec_timeout_ms; accept execution_timeout_ms, exec_total_timeout_ms; timeout_ms is not accepted.
 - Prefer read_timeout_ms; accept read_total_timeout_ms.
-- read_idle_timeout_ms accepts read_idle_ms; session_idle_timeout_ms accepts session_idle_ms.
+- read_idle_timeout_ms accepts read_idle_ms.
 - Prefer encode_errors/decode_errors; accept encode_error/decode_error, input_encode_errors/output_decode_errors, and input_encode_error_action/output_decode_error_action respectively. Strategy values are unchanged.
 - include_pattern/exclude_pattern/end_pattern also accept include_regex/exclude_regex/end_regex.
 - command/data/session accept cmd/text/session_id; exec task handle accepts task_id (never a tunnel handle).
@@ -192,7 +192,7 @@ Use query="RPC 超时" or query="跳板 telnet" for built-in keyword/full-text s
 
 Session/task names: connect and exec accept optional name. Names are mutable aliases; results keep stable sN/taskN IDs plus name. References accept either ID or current alias. rename(session,name) and task_rename(handle,name) change aliases without reconnecting or restarting; old aliases stop resolving. Names are 1..64 ASCII alphanumeric/._-, start alphanumeric, and may not use reserved sN/taskN forms. Session names and global task names have separate namespaces; duplicates (including concurrent starts) are rejected before application input. Names expire with retained records and can be reused; prefer stable IDs for long workflows.
 
-Every tool result carries instance_id (tunnel_list keeps its array and uses result._meta plus each item). A fresh process starts with a random Bitcoin Base58 ID. With a valid saved snapshot, restore preserves session IDs, aliases, settings including read_only, and Web history. Only the owning stdio client can restore into an empty instance. Active owners and archives without a snapshot are rejected. Closed or expired sessions, tasks, tunnels, buffers and human shells are not resumed. Old outcomes may be unknown. Never replay input.
+Every tool result carries instance_id (tunnel_list keeps its array and uses result._meta plus each item). A fresh process starts with a random Bitcoin Base58 ID. With a valid saved snapshot, restore preserves session IDs, aliases, settings including read_only, and Web history. Only the owning stdio client can restore into an empty instance. Active owners and archives without a snapshot are rejected. Closed sessions, tasks, tunnels, buffers and human shells are not resumed. Old outcomes may be unknown. Never replay input.
 
 All tool input parameters are top-level, including timeouts, encoding, line_end, output limits and read_only. Never wrap settings in config. Connect/configure set session defaults; operation-level settings only affect that call. Connection-only/read_only settings remain restricted to connect/configure. Legacy nested config is accepted only for compatibility; top-level values take precedence.
 
@@ -230,13 +230,13 @@ For a Telnet target, no target SSH username/password is required. Observe prompt
 `configure(session, ...settings)` atomically updates only supplied fields. `get_config`
 returns effective values, descriptions, units and capabilities, without credentials. All send,
 exec and read tools accept top-level settings for that call only; active operations retain their
-snapshot except the live read_only guard, which is rechecked before writing. read_only, connect_timeout_ms, session_idle_timeout_ms, tcp_keepalive_ms, ssh_keepalive_ms and ssh_keepalive_timeout_ms cannot be overridden
+snapshot except the live read_only guard, which is rechecked before writing. read_only, connect_timeout_ms, tcp_keepalive_ms, ssh_keepalive_ms and ssh_keepalive_timeout_ms cannot be overridden
 per operation. Changing connect_timeout on an established session stores it for the next
 reconnect; explicitly pass those settings again for a new connect.
 
-Defaults: read total 30000ms; read idle 500ms; exec total 120000ms; connect/write 10000ms; unused session 7200000ms;
+Defaults: read total 30000ms; read idle 500ms; exec total 120000ms; connect/write 10000ms;
 TCP keepalive 15000ms; max input 4096 bytes; max output 65536 bytes; encoding utf-8; end_pattern
-empty (disabled). Idle read/session timeout and keepalive accept 0 to disable; total read must
+empty (disabled). Read idle timeout and keepalive intervals accept 0 to disable; total read must
 be 1..110000ms; timeout_ms is 1..300000ms. One RPC is capped at 115s. Numeric config accepts integers or simple arithmetic
 strings such as "30*60*1000", without function calls or arbitrary evaluation.
 
@@ -253,26 +253,26 @@ Read and inspect the new stream before deciding what to send.
 Active reads/writes/configure/reconnect or running exec return busy without disconnecting.
 Failed/cancelled/timed-out reconnect retains the disconnected handle and parameters for an
 EXPLICIT retry, never automatic replay. close/close_all cancel an in-progress reconnect and
-release the handle/parameters; a closed/expired handle needs a new connect. Credentials
+release the handle/parameters; a closed handle needs a new connect. Credentials
 are private process memory, absent from list/get_config/reconnect results. Reconnect does not
 imply device state reset; a console server may still expose the same downstream terminal.
 
 ## Connection health and peer identity
 
-Default session idle retention is 2 hours without tool operations, not a fixed connection age.
-Active tasks/readers/writers prevent reclamation. SSH uses both OS TCP keepalive and protocol
+SSH and Telnet sessions stay open during inactivity. Use close or close_all to release unused
+sessions. SSH uses both OS TCP keepalive and protocol
 keepalive@openssh.com every 30000ms, with ssh_keepalive_timeout_ms=10000 for each reply.
 ssh_keepalive_ms=0 disables it. Negative replies prove responsiveness too. Only one probe is
 outstanding; deadline closes transport and marks unfinished tasks unknown. In-flight probes
-keep their deadline when configured. Probes never send terminal input or refresh local idle.
+keep their deadline when configured. Probes never send terminal input.
 They cannot prevent reboots or terminal application login timeouts; direct Telnet uses TCP only; Telnet via ssh_jumps additionally probes the last SSH jump.
 
 On transport failure inspect disconnect_reason/error; prefer reconnect when the handle
 is retained. reset_by_peer, transport_timeout, keepalive_timeout, ssh_disconnect, remote_eof
 and transport_error describe evidence, not guaranteed device root causes. EOF does not prove
-an idle timeout or reboot. Reclaimed/closed handles return session_idle_expired/explicit_close
+an idle timeout or reboot. Explicitly closed handles return explicit_close
 with next_action=connect. Up to 128 credential-free reason records last 2h, possibly less
-under capacity pressure. unknown_handle may mean a released/expired handle or service restart;
+under capacity pressure. unknown_handle may mean a released handle or service restart;
 do not infer a device reset or replay earlier commands.
 
 SSH connect/reconnect includes peer.server (bounded software banner) and peer.host_key (SHA256).
@@ -559,16 +559,14 @@ writes and SSH flow control. TCP acceptance/queue drain is not remote command co
 
 Use list to inspect state. close discards one session and all buffers; close_all
 discards every session. Neither returns terminal output; subsequent reads fail. Read first if
-output matters. Unused sessions reclaim automatically after session_idle_timeout_ms; remote
-closure may happen earlier. Running tasks prevent idle session reclamation; quiet exec tasks have no silence watchdog. If
-connected=false, explicitly use reconnect on a retained handle, or connect if the handle
-was closed/expired. Inspect remote state before retrying side effects.
+output matters. Disconnected sessions still count toward the 32-session limit. If connected=false,
+use reconnect on a retained handle, or connect if the handle was closed. Inspect remote state before retrying side effects.
 
 ## File transfer and forwarding
 
 Use get_file(session,src,dst?) / put_file(session,src,dst) on existing SSH exec/stream connections (including jumps) for binary files, backend auto/sftp/scp/exec. Auto probes backend availability only; a started transfer is never retried. Transfers do not use PTY or the Bash login wrapper. Local means the keepsess host. Download dst must include a filename. Missing local parent directories are created recursively (0700 on Unix) and may remain after failure. Omit dst for an absolute temporary path. Uploads require an existing remote parent directory and stage beside the destination; failed/unknown operations may leave temporary_path. Never replay automatically. overwrite defaults false; no recursion/resume; 110s budget.
 
-Use tunnel_open(session,type,bind_host?,bind_port?,target_host?,target_port?) for local/remote/dynamic/remote_dynamic TCP forwarding. Bind defaults loopback and port 0. Local/dynamic targets connect from final SSH server; remote/remote_dynamic from keepsess host. Dynamic is SOCKS5 CONNECT only. Returned listen_address is usable by Python on the listening host. tunnel_list(session) inspects; tunnel_close(session,handle) releases listener/connections. Disconnect/reconnect closes tunnels without restoring them. read_only blocks uploads/new tunnels, not downloads or existing tunnel traffic. Limits are 16 listeners/session, 64 globally and 64 accepted sockets/listener. Tunnel handles are separate from exec task handles. See help for full parameters.
+Use tunnel_open(session,type,bind_host?,bind_port?,target_host?,target_port?) for local/remote/dynamic/remote_dynamic TCP forwarding. Bind defaults loopback and port 0. Local/dynamic targets connect from final SSH server; remote/remote_dynamic from keepsess host. Dynamic is SOCKS5 CONNECT only. Returned listen_address is usable by Python on the listening host. tunnel_list(session) inspects; tunnel_close(session,handle) releases listener/connections. Established tunnels have no idle read timeout. Disconnect/reconnect closes tunnels without restoring them. read_only blocks uploads/new tunnels, not downloads or existing tunnel traffic. Limits are 16 listeners/session, 64 globally and 64 accepted sockets/listener. Tunnel handles are separate from exec task handles. See help for full parameters.
 
 Use `keepsess daemon upgrade` after installing a new binary to restart observation
 with that binary; it does not download updates or restart Agents/remote connections.

@@ -29,7 +29,7 @@ func (e *TaskLookupError) Error() string {
 func (e *SessionLookupError) Error() string {
 	detail := "parameters no longer retained"
 	if e.Reason == "unknown_handle" {
-		detail = "not retained in this process; may have been closed, expired, or the global sessions/service instance changed; inspect list before connecting; never replay prior input"
+		detail = "not retained in this process. Check whether the session closed or the service instance changed. Inspect list before connecting"
 	}
 	return fmt.Sprintf("session %s unavailable: %s; instance_id=%s; use list/connect (%s); do not replay prior input", e.Session, e.Reason, e.InstanceID, detail)
 }

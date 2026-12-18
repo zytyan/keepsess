@@ -27,7 +27,7 @@ type FileRequest struct {
 	Overwrite bool   `json:"overwrite"`
 }
 
-// auxiliary pins the transport against reconnect and idle collection. Cancellation
+// auxiliary pins the transport against reconnect. Cancellation
 // closes the shared transport because SSH channel opens/control requests can block.
 func (m *Manager) auxiliary(ctx context.Context, id string, writing bool) (*Session, *ssh.Client, func(), error) {
 	s, e := m.Get(id)
@@ -47,7 +47,6 @@ func (m *Manager) auxiliary(ctx context.Context, id string, writing bool) (*Sess
 	}
 	c := s.sshClient
 	s.active++
-	s.lastUse = time.Now()
 	s.mu.Unlock()
 	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
 	return s, c, func() {

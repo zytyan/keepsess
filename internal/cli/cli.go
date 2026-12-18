@@ -69,7 +69,7 @@ sent/written_bytes 仅确认本地写入，不证明设备收到、密码正确�
 空输出附 comment 解释当前观察，不证明设备未发送或执行/认证成功；start=end 时认证状态未知；有界只读等待，不重发密码或补发回车。
 默认增量输出 64KiB，上限 512KiB；history 1MiB；close 丢弃连接和缓冲，无正文。
 读写可并行，同方向竞争 busy，不无限排队；RPC 上限 115s，写入超时断连。
-空闲会话默认 2h 回收，可禁用；session 使用 s1、s2 等短句柄。
+会话不会因空闲断开。用 close 或 close_all 释放会话。session 使用 s1、s2 等短句柄。
 SSH 协议 keepalive 默认 30000ms、回复时限 10000ms；RPC 预算先到不发 TERM，保留任务 handle。
 TCP keepalive 默认 15000ms；Linux 支持 TCP 队列阈值，Windows 明确报告不支持。
 MCP 配置: {"command":"/path/to/keepsess","args":["serve"]}

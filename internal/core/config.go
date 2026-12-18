@@ -21,7 +21,6 @@ type Config struct {
 	ReadOnly                bool   `json:"read_only"`
 	ConnectTimeoutMS        int64  `json:"connect_timeout_ms"`
 	WriteTimeoutMS          int64  `json:"write_timeout_ms"`
-	SessionIdleTimeoutMS    int64  `json:"session_idle_timeout_ms"`
 	ReadTotalTimeoutMS      int64  `json:"read_total_timeout_ms"`
 	ReadIdleTimeoutMS       int64  `json:"read_idle_timeout_ms"`
 	ExecTotalTimeoutMS      int64  `json:"exec_total_timeout_ms"`
@@ -59,12 +58,11 @@ var configDescriptions = map[string]string{
 	"read_only":                  "Session-only input guard; default false. Reject send, exec and manual/automatic signals before application writes. Set only with connect/configure; per-operation overrides are rejected. Protocol negotiation/keepalive remain enabled. Change explicitly with configure; not a security boundary and does not stop an already running command.",
 	"connect_timeout_ms":         "Connect/reconnect, authentication and initial shell setup deadline, 1..110000ms; one shared budget for the entire jump chain. Updating an established session stores the value for its next explicit reconnect; a new connect needs its own config.",
 	"write_timeout_ms":           "Write/channel setup deadline, 1..110000ms; failed writes close transport and may have executed. Maximum 110000ms.",
-	"session_idle_timeout_ms":    "0..31536000000ms; default 7200000ms (2h): reclaim session and buffers after no tool operations; 0 disables. Active readers/writers or running exec are excluded.",
 	"read_total_timeout_ms":      "Total read deadline from read start; 1..110000ms. Does not close transport. Ignored by exec.",
 	"read_idle_timeout_ms":       "Read silence deadline, 0..110000ms, from read start, reset by endpoint bytes; 0 disables. Default 500ms. Ignored by exec.",
 	"exec_total_timeout_ms":      "exec/task_wait completion wait deadline; default 120000ms, 1..300000ms. Independent of read settings. RPC budget ends collection earlier without TERM; continue with the handle. No background runtime timer for collect_output=false.",
 	"term_on_timeout":            "Default true: attempt TERM on exec/task_wait completion timeout, then return the handle. Delivery and exit are not guaranteed. Read timeouts, output limits and cancellation do not signal. read_only blocks signals. Per-call overrides do not alter session config.",
-	"ssh_keepalive_ms":           "SSH protocol probe interval, 0..86400000ms; default 30000ms, 0 disables; for SSH targets or SSH jumps to Telnet (probe the final jump). Connection-only: set with connect/configure. No terminal input or local idle refresh. Rejection replies still prove responsiveness.",
+	"ssh_keepalive_ms":           "SSH protocol probe interval, 0..86400000ms; default 30000ms, 0 disables; for SSH targets or SSH jumps to Telnet (probe the final jump). Connection-only: set with connect/configure. No terminal input. Rejection replies still prove responsiveness.",
 	"ssh_keepalive_timeout_ms":   "SSH probe response deadline; default 10000ms, 1..110000ms. Connection-only: set with connect/configure. One outstanding probe; expiry closes transport with unknown outcomes for unfinished tasks.",
 	"tcp_keepalive_ms":           "Connection-only OS TCP keepalive period, 0..86400000ms, 0 disables. Actual probe/failure timing depends on OS.",
 	"line_end":                   "Visible escape text decoded once to bytes and appended by sendline; \\0 is NUL. Empty appends nothing; max 1024 decoded bytes. sendline appends exactly once even if data already ends with it. Escape decoding happens after JSON decoding; use one visible backslash in logical string values (JSON source doubles it).",
@@ -82,7 +80,7 @@ func DefaultConfig(protocol string) Config {
 	if protocol == "telnet" {
 		end = `\r\n`
 	}
-	return Config{TermOnTimeout: true, ConnectTimeoutMS: 10000, WriteTimeoutMS: 10000, SessionIdleTimeoutMS: 7200000, ReadTotalTimeoutMS: 30000, ReadIdleTimeoutMS: 500, ExecTotalTimeoutMS: 120000, SSHKeepaliveMS: 30000, SSHKeepaliveTimeoutMS: 10000, TCPKeepaliveMS: 15000, LineEnd: end, Encoding: "utf-8", InputEncodeErrorAction: "error", OutputDecodeErrorAction: "to_escape_bytes", MaxInputBytes: 4096, MaxOutputBytes: 65536}
+	return Config{TermOnTimeout: true, ConnectTimeoutMS: 10000, WriteTimeoutMS: 10000, ReadTotalTimeoutMS: 30000, ReadIdleTimeoutMS: 500, ExecTotalTimeoutMS: 120000, SSHKeepaliveMS: 30000, SSHKeepaliveTimeoutMS: 10000, TCPKeepaliveMS: 15000, LineEnd: end, Encoding: "utf-8", InputEncodeErrorAction: "error", OutputDecodeErrorAction: "to_escape_bytes", MaxInputBytes: 4096, MaxOutputBytes: 65536}
 }
 func (c Config) Duration(ms int64) time.Duration { return time.Duration(ms) * time.Millisecond }
 func applyConfig(c Config, patch ConfigPatch, override bool) (Config, error) {
@@ -90,7 +88,7 @@ func applyConfig(c Config, patch ConfigPatch, override bool) (Config, error) {
 		if _, ok := configDescriptions[k]; !ok {
 			return c, fmt.Errorf("unknown config parameter %q", k)
 		}
-		if override && (k == "connect_timeout_ms" || k == "session_idle_timeout_ms" || k == "tcp_keepalive_ms" || k == "ssh_keepalive_ms" || k == "ssh_keepalive_timeout_ms" || k == "read_only") {
+		if override && (k == "connect_timeout_ms" || k == "tcp_keepalive_ms" || k == "ssh_keepalive_ms" || k == "ssh_keepalive_timeout_ms" || k == "read_only") {
 			return c, fmt.Errorf("%s is connection configuration; use configure", k)
 		}
 		var err error
@@ -117,8 +115,6 @@ func applyConfig(c Config, patch ConfigPatch, override bool) (Config, error) {
 			c.ConnectTimeoutMS, err = integer(v)
 		case "write_timeout_ms":
 			c.WriteTimeoutMS, err = integer(v)
-		case "session_idle_timeout_ms":
-			c.SessionIdleTimeoutMS, err = integer(v)
 		case "read_total_timeout_ms":
 			c.ReadTotalTimeoutMS, err = integer(v)
 		case "read_idle_timeout_ms":
@@ -177,7 +173,7 @@ func applyConfig(c Config, patch ConfigPatch, override bool) (Config, error) {
 	if c.ConnectTimeoutMS < 1 || c.ConnectTimeoutMS > 110000 || c.WriteTimeoutMS < 1 || c.WriteTimeoutMS > 110000 || c.ReadTotalTimeoutMS < 1 || c.ReadTotalTimeoutMS > 110000 || c.ExecTotalTimeoutMS < 1 || c.ExecTotalTimeoutMS > 300000 {
 		return c, errors.New("connect/write/read_total must be 1..110000ms; exec_total must be 1..300000ms")
 	}
-	if c.SSHKeepaliveMS < 0 || c.SSHKeepaliveMS > 86400000 || c.SSHKeepaliveTimeoutMS < 1 || c.SSHKeepaliveTimeoutMS > 110000 || c.ReadIdleTimeoutMS < 0 || c.ReadIdleTimeoutMS > 110000 || c.SessionIdleTimeoutMS < 0 || c.SessionIdleTimeoutMS > 31536000000 || c.TCPKeepaliveMS < 0 || c.TCPKeepaliveMS > 86400000 {
+	if c.SSHKeepaliveMS < 0 || c.SSHKeepaliveMS > 86400000 || c.SSHKeepaliveTimeoutMS < 1 || c.SSHKeepaliveTimeoutMS > 110000 || c.ReadIdleTimeoutMS < 0 || c.ReadIdleTimeoutMS > 110000 || c.TCPKeepaliveMS < 0 || c.TCPKeepaliveMS > 86400000 {
 		return c, errors.New("idle/keepalive timeout outside allowed range")
 	}
 	if c.MaxInputBytes < 1 || c.MaxInputBytes > MaxInputLimit || c.MaxOutputBytes < 1 || c.MaxOutputBytes > ResultLimit || c.BackpressureBytes < 0 || c.BackpressureBytes > 1<<30 {

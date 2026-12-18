@@ -50,7 +50,7 @@ func localSession(t *testing.T) (*Manager, *Session, *bytes.Buffer) {
 	t.Helper()
 	m := manager(t)
 	b := new(bytes.Buffer)
-	s := &Session{id: "s1", protocol: "ssh", mode: "stream", config: DefaultConfig("ssh"), last: time.Now(), lastUse: time.Now(), connected: true, notify: make(chan struct{}, 1), done: make(chan struct{}), input: b}
+	s := &Session{id: "s1", protocol: "ssh", mode: "stream", config: DefaultConfig("ssh"), last: time.Now(), connected: true, notify: make(chan struct{}, 1), done: make(chan struct{}), input: b}
 	m.sessions[s.id] = s
 	return m, s, b
 }
@@ -76,7 +76,7 @@ func TestDefaultsConfigurationAtomicAndOverrides(t *testing.T) {
 	if err != nil || info.Config.ReadIdleTimeoutMS != 500 || info.Config.ReadTotalTimeoutMS != 30000 || info.Config.ExecTotalTimeoutMS != 120000 || info.Fields["read_idle_timeout_ms"].Description == "" {
 		t.Fatal(info, err)
 	}
-	if _, err = m.Configure(s.id, cfg(map[string]any{"read_idle_timeout_ms": 0, "session_idle_timeout_ms": "30*60*1000", "line_end": `\0`})); err != nil {
+	if _, err = m.Configure(s.id, cfg(map[string]any{"read_idle_timeout_ms": 0, "line_end": `\0`})); err != nil {
 		t.Fatal(err)
 	}
 	v := run(t, m, "sendline_escaped", Request{Session: s.id, Data: `a\xFF`, CollectOutput: noCollect(), Config: cfg(map[string]any{"line_end": `\r\n`})})
@@ -396,47 +396,23 @@ func TestEOFAndAbortedPreserveReceivedOutput(t *testing.T) {
 		}
 	}
 }
-func TestSessionExpirationAndShortIDs(t *testing.T) {
+func TestSessionCloseAndShortIDs(t *testing.T) {
 	addr := testutil.Listen(t, func(c net.Conn) { _, _ = io.Copy(io.Discard, c) })
 	m := manager(t)
 	o := options(addr, "telnet", "stream")
+	o.Name = "console"
 	id := connect(t, m, o)
 	if id != "s1" {
 		t.Fatal(id)
 	}
-	s, _ := m.Get(id)
-	s.mu.Lock()
-	s.last = time.Now().Add(-time.Hour)
-	s.lastUse = time.Now()
-	s.mu.Unlock()
-	if s.expire(time.Now()) {
-		t.Fatal("unused stream uses endpoint silence")
+	if _, err := m.Close(o.Name); err != nil {
+		t.Fatal(err)
 	}
-	s.mu.Lock()
-	s.lastUse = time.Now().Add(-time.Hour)
-	s.active = 1
-	s.mu.Unlock()
-	if s.expire(time.Now()) {
-		t.Fatal("active reader reclaimed")
-	}
-	s.mu.Lock()
-	s.active = 0
-	s.config.SessionIdleTimeoutMS = 0
-	s.mu.Unlock()
-	if s.expire(time.Now()) {
-		t.Fatal("disabled idle reclamation")
-	}
-	s.mu.Lock()
-	s.config.SessionIdleTimeoutMS = 10
-	s.mu.Unlock()
-	if !s.expire(time.Now()) {
-		t.Fatal("expired session retained")
-	}
-	m.List()
 	if id = connect(t, m, o); id != "s2" {
 		t.Fatal(id)
 	}
 }
+
 func TestFullTCPBufferWriteDeadline(t *testing.T) {
 	accepted := make(chan *net.TCPConn, 1)
 	addr := testutil.Listen(t, func(c net.Conn) { accepted <- c.(*net.TCPConn); _, _ = io.Copy(io.Discard, &neverReader{c}) })
@@ -746,12 +722,11 @@ func TestExecImmediatelyRejectsStreamWithoutSending(t *testing.T) {
 			defer s.readMu.Unlock()
 			s.writeMu.Lock()
 			defer s.writeMu.Unlock()
-			before := s.lastUse
 			_, err := m.Operate(context.Background(), "exec", Request{Session: s.id, Command: "must-not-execute"})
 			if err == nil || !strings.Contains(err.Error(), "SSH mode=exec") || !strings.Contains(err.Error(), "nothing sent") {
 				t.Fatal("expected direct mode rejection", err)
 			}
-			if wire.Len() != 0 || s.active != 0 || s.running || s.lastUse != before {
+			if wire.Len() != 0 || s.active != 0 || s.running {
 				t.Fatal("rejected exec changed stream state")
 			}
 		})

@@ -22,7 +22,6 @@ func parameterAliases(tool string) []parameterAlias {
 	out := []parameterAlias{
 		{"read_total_timeout_ms", "read_timeout_ms", []string{"read_timeout_ms"}},
 		{"read_idle_timeout_ms", "read_idle_timeout_ms", []string{"read_idle_ms"}},
-		{"session_idle_timeout_ms", "session_idle_timeout_ms", []string{"session_idle_ms"}},
 		{"input_encode_error_action", "encode_errors", []string{"encode_errors", "encode_error", "input_encode_errors"}},
 		{"output_decode_error_action", "decode_errors", []string{"decode_errors", "decode_error", "output_decode_errors"}},
 		{"include_pattern", "include_pattern", []string{"include_regex"}},

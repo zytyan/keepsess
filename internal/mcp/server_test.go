@@ -565,8 +565,17 @@ func TestMCPHealthMetadataAndBudgets(t *testing.T) {
 	c.tool(t, "health-config", "get_config", map[string]any{"session": id})
 	v = structured(t, c.receive(t, "health-config", time.Second))
 	conf := v["config"].(map[string]any)
-	if conf["session_idle_timeout_ms"] != float64(7200000) || conf["exec_total_timeout_ms"] != float64(120000) || conf["max_output_bytes"] != float64(65536) || conf["ssh_keepalive_ms"] != float64(30000) {
+	if conf["exec_total_timeout_ms"] != float64(120000) || conf["max_output_bytes"] != float64(65536) || conf["ssh_keepalive_ms"] != float64(30000) {
 		t.Fatal(conf)
+	}
+	for _, key := range []string{"session_idle_timeout_ms", "session_idle_ms"} {
+		if _, ok := conf[key]; ok || configProperties(false)[key] != nil {
+			t.Fatal("removed idle setting still exposed", key)
+		}
+		c.tool(t, key, "configure", map[string]any{"session": id, key: 1})
+		if msg := c.receive(t, key, time.Second); msg["result"].(map[string]any)["isError"] != true {
+			t.Fatal("removed idle setting accepted", key, msg)
+		}
 	}
 	c.tool(t, "health-close", "close", map[string]any{"session": id})
 	c.receive(t, "health-close", time.Second)

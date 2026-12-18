@@ -159,7 +159,7 @@ type Session struct {
 	buf                                     []byte
 	bufHead                                 int
 	base, total, cursor                     int64
-	last, lastUse                           time.Time
+	last                                    time.Time
 	active                                  int
 	connected, running, completed, disposed bool
 	failure, warning                        string
@@ -210,15 +210,6 @@ func (m *Manager) Get(id string) (*Session, error) {
 	if s == nil {
 		return nil, m.sessionErrorLocked(id)
 	}
-	s.mu.Lock()
-	disposed, reason := s.disposed, s.retiredReason
-	s.mu.Unlock()
-	if disposed {
-		m.rememberLocked(id, reason)
-		delete(m.sessions, id)
-		m.checkpointLocked()
-		return nil, m.sessionErrorLocked(id)
-	}
 	return s, nil
 }
 
@@ -230,16 +221,7 @@ func (m *Manager) uniqueExecSession() (*Session, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var selected *Session
-	for id, s := range m.sessions {
-		s.mu.Lock()
-		disposed, reason := s.disposed, s.retiredReason
-		s.mu.Unlock()
-		if disposed {
-			m.rememberLocked(id, reason)
-			delete(m.sessions, id)
-			m.checkpointLocked()
-			continue
-		}
+	for _, s := range m.sessions {
 		if selected != nil {
 			return nil, errors.New("multiple retained sessions; specify session explicitly; use list; nothing sent")
 		}
@@ -300,7 +282,6 @@ func (m *Manager) Connect(ctx context.Context, o Options) (Result, error) {
 		m.mu.Unlock()
 		return Result{}, errors.New("session limit reached; close unused sessions")
 	}
-	m.resolveSessionLocked("")
 	if o.Name != "" && m.sessionNames[o.Name] != "" {
 		m.mu.Unlock()
 		return Result{}, errors.New("duplicate session name; nothing sent")
@@ -326,7 +307,7 @@ func (m *Manager) Connect(ctx context.Context, o Options) (Result, error) {
 	}()
 	ctx, stop := context.WithTimeout(ctx, cfg.Duration(cfg.ConnectTimeoutMS))
 	defer stop()
-	s := &Session{id: id, name: o.Name, protocol: o.Protocol, mode: o.Mode, config: cfg, last: time.Now(), lastUse: time.Now(), connected: true, notify: make(chan struct{}, 1), done: make(chan struct{})}
+	s := &Session{id: id, name: o.Name, protocol: o.Protocol, mode: o.Mode, config: cfg, last: time.Now(), connected: true, notify: make(chan struct{}, 1), done: make(chan struct{})}
 	s.events, s.epoch = m.events, 1
 	s.record("connecting", nil, "", "", nil)
 	s.options = o
@@ -354,7 +335,9 @@ func (m *Manager) Connect(ctx context.Context, o Options) (Result, error) {
 	m.checkpointLocked()
 	m.mu.Unlock()
 	s.record("session", nil, "", "", nil)
-	go m.watch(s)
+	if s.mode == "exec" {
+		go s.watchTasks()
+	}
 	v := s.status()
 	v.Warning = connectionWarning
 	s.mu.Lock()
@@ -510,49 +493,7 @@ func (s *Session) statusLocked() Result {
 func (s *Session) touch(delta int) {
 	s.mu.Lock()
 	s.active += delta
-	s.lastUse = time.Now()
 	s.mu.Unlock()
-}
-func (s *Session) expire(now time.Time) bool {
-	s.mu.Lock()
-	s.pruneTasksLocked(now)
-	unused := s.active == 0 && !s.runningLocked(true) && s.config.SessionIdleTimeoutMS > 0 && now.Sub(s.lastUse) >= s.config.Duration(s.config.SessionIdleTimeoutMS)
-	if unused {
-		s.disposed = true
-		s.retiredReason = "session_idle_expired"
-		s.recordLocked("session", nil, "", "", nil)
-		s.options = Options{}
-		s.clearBufLocked()
-		s.base = s.total
-		s.cursor = s.total
-		s.discardTasksLocked()
-	}
-	s.mu.Unlock()
-	if unused {
-		s.disconnect("")
-	}
-	return unused
-}
-func (m *Manager) watch(s *Session) {
-	t := time.NewTicker(time.Second)
-	defer t.Stop()
-	for range t.C {
-		s.expire(time.Now())
-		s.mu.Lock()
-		disposed := s.disposed
-		reason := s.retiredReason
-		s.mu.Unlock()
-		if disposed {
-			m.mu.Lock()
-			if m.sessions[s.id] == s {
-				m.rememberLocked(s.id, reason)
-				delete(m.sessions, s.id)
-				m.checkpointLocked()
-			}
-			m.mu.Unlock()
-			return
-		}
-	}
 }
 
 func (m *Manager) Close(id string) (Result, error) {
@@ -565,6 +506,7 @@ func (m *Manager) Close(id string) (Result, error) {
 		return Result{}, err
 	}
 	m.rememberLocked(id, "explicit_close")
+	delete(m.sessionNames, s.name)
 	delete(m.sessions, id)
 	m.checkpointLocked()
 	if cancel := m.pending[id]; cancel != nil {
@@ -616,17 +558,7 @@ func (m *Manager) List() []Result {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := make([]Result, 0, len(m.sessions))
-	for id, s := range m.sessions {
-		s.mu.Lock()
-		disposed := s.disposed
-		reason := s.retiredReason
-		s.mu.Unlock()
-		if disposed {
-			m.rememberLocked(id, reason)
-			delete(m.sessions, id)
-			m.checkpointLocked()
-			continue
-		}
+	for _, s := range m.sessions {
 		out = append(out, s.status())
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Session < out[j].Session })
@@ -642,7 +574,6 @@ func (m *Manager) GetConfig(id string) (ConfigResult, error) {
 	if s.disposed {
 		return ConfigResult{}, errors.New("session disposed; use connect")
 	}
-	s.lastUse = time.Now()
 	return configInfo(s.id, s.config), nil
 }
 func (m *Manager) Configure(id string, p ConfigPatch) (ConfigResult, error) {
@@ -704,7 +635,6 @@ func (m *Manager) Configure(id string, p ConfigPatch) (ConfigResult, error) {
 		default:
 		}
 	}
-	s.lastUse = time.Now()
 	s.mu.Unlock()
 	m.checkpoint()
 	return ConfigResult{Session: s.id, Config: cfg}, nil
@@ -821,7 +751,6 @@ func (m *Manager) Operate(parent context.Context, kind string, r Request) (Resul
 		return Result{}, errors.New("session disposed; use connect")
 	}
 	s.active++
-	s.lastUse = time.Now()
 	s.mu.Unlock()
 	defer s.touch(-1)
 	if !sending {
@@ -997,7 +926,6 @@ func (m *Manager) Reconnect(parent context.Context, id string) (Result, error) {
 	o, cfg := old.options, old.config
 	previousPeer := old.peer
 	old.reconnecting = true
-	old.active++ // Prevent idle collection while establishing the replacement.
 	generation := m.generation
 	m.pending[id] = cancel
 	old.mu.Unlock()
@@ -1009,7 +937,7 @@ func (m *Manager) Reconnect(parent context.Context, id string) (Result, error) {
 	old.discardTasksLocked()
 	old.mu.Unlock()
 	next := &Session{events: old.events, epoch: old.epoch + 1, nextTunnel: old.nextTunnel, id: id, name: old.name, peer: previousPeer, protocol: old.protocol, mode: old.mode, options: o, config: cfg,
-		last: time.Now(), lastUse: time.Now(), connected: true, notify: make(chan struct{}, 1), done: make(chan struct{})}
+		last: time.Now(), connected: true, notify: make(chan struct{}, 1), done: make(chan struct{})}
 	next.record("connecting", nil, "", "", nil)
 	dialCtx, stop := context.WithTimeout(ctx, cfg.Duration(cfg.ConnectTimeoutMS))
 	if o.Protocol == "ssh" {
@@ -1035,9 +963,6 @@ func (m *Manager) Reconnect(parent context.Context, id string) (Result, error) {
 	old.mu.Unlock()
 	connectionWarning := ""
 	if valid {
-		next.mu.Lock()
-		next.lastUse = time.Now()
-		next.mu.Unlock()
 		m.sessions[id] = next
 		if err == nil {
 			connectionWarning = m.recordConnectionLocked(next, o)
@@ -1055,7 +980,9 @@ func (m *Manager) Reconnect(parent context.Context, id string) (Result, error) {
 		return Result{}, errors.New("reconnect cancelled by close; use connect")
 	}
 	next.record("session", nil, "", "", nil)
-	go m.watch(next)
+	if next.mode == "exec" {
+		go next.watchTasks()
+	}
 	v := next.status()
 	v.Warning = connectionWarning
 	next.mu.Lock()

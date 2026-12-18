@@ -7,7 +7,7 @@
 - 交叉编译 linux/amd64、linux/arm64、windows/amd64。
 - 进程内持久 SSH/Telnet 连接；无需重启恢复。exec 仅适用于 SSH mode=exec，默认非交互，interactive=true 显式保留 stdin、pty=true 必须搭配 interactive，stream 直接报错且不发送输入；人类 Web 新开 shN 默认 stream；MCP connect 每次必填 mode（含 profile，须与配方一致），独立 SSH 命令选择 exec，以 SSH exit-status/exit-signal 判断完成，合并 stdout/stderr，禁止结束标记猜测。exec/task_wait 首选顶层 timeout_ms，兼容 exec_total_timeout_ms；两个顶层名称同值接受、异值发送前拒绝，均覆盖旧嵌套配置。connect/configure 首选 exec_timeout_ms，兼容 exec_total_timeout_ms/execution_timeout_ms；返回 config 保留 exec_total_timeout_ms，不接受 timeout_ms。exec 使用独立完成等待时限（默认 120000ms，1..300000ms），忽略 read_total_timeout_ms/read_idle_timeout_ms/end_pattern；term_on_timeout 默认 true，完成等待超时尝试一次 TERM，不保证退出；false 仅结束等待。普通 read 超时、取消收集和输出上限不发送信号。后续 read 使用 handle 和独立 read 配置。
 - API 采用 30 工具（含 help、rename/task_rename）：配置、exec、四种 send/sendline、四种 read、连接管理、task_list/status/wait/signal/release/close_stdin、get_file/put_file 和 tunnel_open/list/close。读取 total=30000ms、idle=500ms，end_pattern 默认禁用，任一条件返回；配置可按调用覆盖且不污染全局。任何调用不得无限等待。
-- 独立端点静默保护、连接/握手/写入超时、RPC 上限、stdio 并发调度、有界队列及有界历史，防止半开连接和队头阻塞。整个调用小于两分钟，read_total_timeout_ms 最大 110000；正常读超时不关闭连接。exec 不设无输出静默保护；无活动调用会话按 session_idle_timeout_ms 回收（默认 2h，0 禁用），不能因分析/审批无输出在 110s 自动关闭。
+- 连接保活、连接/握手/写入超时、RPC 上限、stdio 并发调度、有界队列及有界历史，防止半开连接和队头阻塞。整个调用小于两分钟，read_total_timeout_ms 最大 110000；正常读超时不关闭连接。SSH/Telnet 会话和已建立的隧道不因空闲或单向静默断开。exec 不设无输出静默保护。断线后保留句柄供显式重连，close/close_all 释放会话。
 - 默认增量输出；all/tail 可读取保留的历史，并明确报告截断/丢失；缓慢端点必须返回反压信息，禁止无限输入堆积。
 - 断开连接要在工具结果中明确提示重连；不自动重放可能产生副作用的命令。
 - 无子命令只显示用途；serve 显式启动；help 供人类，mcp-skill 和 install-skill 供 AI。
@@ -32,7 +32,7 @@
 - 手动/自动信号受 read_only 保护。信号请求 sent 不证明收到或退出，信号写入上限 1s，计入 115s RPC 预算；卡住时关闭共享 transport 并明确报告受影响任务未知结果，不自动升级 KILL。exit_signal 独立报告，不把合成状态码当作远端 exit_code。
 - 收集输出为空时增加 comment，区分无新数据、超时、已完成、不完整字符、预算不足、历史范围和故障；不宣称设备肯定没发数据、执行/认证成功。collect_output=false 不生成空输出说明。
 
-- SSH 协议 keepalive 默认 30s，回复时限 10s，单探测在途；否定回复也算响应。探测不发送终端输入、不刷新本地空闲，配置仅 connect/configure 可改；超时关闭 transport，任务未知。断连返回分类与原始错误，保留句柄优先 reconnect；释放句柄最多保留 128 条/2h 无凭据原因记录。
+- SSH 协议 keepalive 默认 30s，回复时限 10s，单探测在途；否定回复也算响应。探测不发送终端输入，配置仅 connect/configure 可改；超时关闭 transport，任务未知。断连返回分类与原始错误，保留句柄优先 reconnect；释放句柄最多保留 128 条/2h 无凭据原因记录。
 - SSH connect/reconnect 仅一次返回紧凑 peer 软件标识和 SHA256 指纹，重连变化标记 host_key_changed；不执行身份命令、不改变主机校验策略，不把线索当物理身份或系统版本证明。
 - 输出默认分页 64KiB，max_output_bytes 最大 512KiB；历史仍有界。命令完成等待默认 120s、最高 300s，RPC 仍小于 2min；RPC 预算先到只返回 handle、不发 TERM，配置的完成等待超时才适用 term_on_timeout。
 

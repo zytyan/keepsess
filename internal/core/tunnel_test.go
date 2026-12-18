@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -155,6 +156,34 @@ func bridgeTest(ch ssh.Channel, c net.Conn) {
 	ch.CloseWrite()
 	c.Close()
 	<-done
+}
+
+func TestTunnelIdleReadAndStalledWrite(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		src, sender := net.Pipe()
+		dst, receiver := net.Pipe()
+		defer sender.Close()
+		defer receiver.Close()
+		defer src.Close()
+		defer dst.Close()
+		// Closing dst stands in for aborting the SSH transport.
+		go copyTunnelSide(dst, src, dst)
+		time.Sleep(3 * time.Hour)
+		if _, err := sender.Write([]byte("x")); err != nil {
+			t.Fatal(err)
+		}
+		var b [1]byte
+		if _, err := io.ReadFull(receiver, b[:]); err != nil || b[0] != 'x' {
+			t.Fatal("quiet tunnel stopped forwarding", err)
+		}
+		if _, err := sender.Write([]byte("y")); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(16 * time.Second)
+		if _, err := receiver.Read(b[:]); err != io.EOF {
+			t.Fatal("stalled write did not abort transport", err)
+		}
+	})
 }
 
 func TestAllTunnelModesAndSFTP(t *testing.T) {

@@ -328,7 +328,6 @@ help(topic="configuration", parameter="line_end") # 配置默认值/协议差异
 | connect/configure: `exec_timeout_ms` | `execution_timeout_ms`、`exec_total_timeout_ms` |
 | `read_timeout_ms` | `read_total_timeout_ms` |
 | `read_idle_timeout_ms` | `read_idle_ms` |
-| `session_idle_timeout_ms` | `session_idle_ms` |
 | `encode_errors` | `encode_error`、`input_encode_errors`、`input_encode_error_action` |
 | `decode_errors` | `decode_error`、`output_decode_errors`、`output_decode_error_action` |
 | `include_pattern` / `exclude_pattern` / `end_pattern` | `include_regex` / `exclude_regex` / `end_regex` |
@@ -345,7 +344,7 @@ help(topic="configuration", parameter="line_end") # 配置默认值/协议差异
 新进程启动时生成短随机 Bitcoin Base58 `instance_id`。`initialize._meta` 和每次工具结果均带当前 ID。`tunnel_list` 保留数组格式，ID 在结果的 `_meta.instance_id` 和各非空条目中。空实例引用未知会话、任务或省略会话执行命令时，会得到 `next_action="restore"` 和 `input_state="not_sent"`。这只是提示，句柄缺失也可能是关闭、过期或拼写错误。
 
 1. 从之前的工具结果确认原 ID，也可点击 Web 实例列表中的铅笔图标，在编辑框顶部复制实例 ID。由新进程的 stdio 客户端显式调用 `restore({"instance_id":"7kPm3Wx"})`。不要猜测 ID。当前实例必须为空且没有其他活动调用。原实例仍在运行时会拒绝接管，可通过 Python `Keepsess.attach(instance_id)` 访问仍在运行的实例。
-2. 成功结果包含 `restored=true`、原 ID、AI 名称和 `sessions`。Web 沿用原历史及人类名称，后续事件继续编号。会话保留 sN、别名、模式、跳板、信任设置和最近保存的配置（含只读），均为 `connected=false`。恢复不连接远端。显式关闭、close_all 释放和已回收的会话不恢复。
+2. 成功结果包含 `restored=true`、原 ID、AI 名称和 `sessions`。Web 沿用原历史及人类名称，后续事件继续编号。会话保留 sN、别名、模式、跳板、信任设置和最近保存的配置（含只读），均为 `connected=false`。恢复不连接远端。close 或 close_all 释放的会话不恢复。
 3. 确认目标后，按需调用 `reconnect({"session":"s1"})`。若认证需要未保存的私钥口令，请用 `connect` 显式提供凭据建立新会话。旧任务、终端缓冲、游标、人类 shell、隧道不会恢复。旧命令的远端结果可能未知，不重发命令、凭据或回车。
 
 恢复只读取同一 `history.dir` 下的本地私有数据。即使关闭 Web，仍异步保存连接资料和不含认证信息的 `restore.json` 快照。突然终止可能丢失最近尚未落盘的更改。旧版无快照、资料缺失或历史损坏时拒绝恢复，原归档保留。不要发布这些文件。实例 ID 仅用于定位，不能替代访问控制。
@@ -394,13 +393,15 @@ Telnet 目标示例（登录仍须观察提示后通过 send/read 显式处理�
 
 重连丢弃旧缓冲和游标，从新连接的偏移 0 开始；新连接欢迎信息保留供显式 read，不消费、不返回终端正文。不发送回车、Telnet 用户名/密码、初始化命令或历史输入；SSH 协议认证正常执行。不保证 shell 目录/环境、设备视图或终端登录状态恢复，重连后应先读取观察。
 
-有读写、任务操作、配置更新、其他重连或活跃 exec 时返回 busy，旧连接不受影响。重连会清空全部旧任务 handle 与历史；断线后仍未知的远端程序不自动重放。连接失败返回 connected=false 和明确错误，保留原参数与配置，可再次显式重连；绝不自动重试。取消或连接超时也保留句柄。close/close_all 会取消进行中的重连并彻底释放参数，已关闭或回收的句柄不能重连，须重新 connect。read_only 会保留，仍禁止应用输入；串口服务端能否恢复原设备状态取决于其实现。
+有读写、任务操作、配置更新、其他重连或活跃 exec 时返回 busy，旧连接不受影响。重连会清空全部旧任务 handle 与历史；断线后仍未知的远端程序不自动重放。连接失败返回 connected=false 和明确错误，保留原参数与配置，可再次显式重连；绝不自动重试。取消或连接超时也保留句柄。close/close_all 会取消进行中的重连并彻底释放参数，已释放的句柄不能重连，须重新 connect。read_only 会保留，仍禁止应用输入；串口服务端能否恢复原设备状态取决于其实现。
 
 ### 连接健康与设备身份
 
-会话默认连续两小时无工具操作才回收（不是连接建立后两小时强制关闭）；活动读写与活跃任务不回收。SSH 默认同时启用 TCP keepalive 和每 30s 的 SSH `keepalive@openssh.com` 协议探测，每次等回复最多 10s，仅一个探测在途。服务端否定回复也算有响应。keepalive 不输入字符、不延长本地会话空闲期限，不能阻止设备重启或终端自身的登录超时。配置更改可唤醒探测调度；已在途探测按原截止时间完成。
+SSH 和 Telnet 会话不会因长期无操作或无输出而断开。断线后仍保留句柄，供显式 reconnect 使用。每个实例最多保留 32 个会话，包含已断线的会话。用 close 或 close_all 释放不再使用的会话。旧调用请删除 `session_idle_timeout_ms` 或 `session_idle_ms` 参数。
 
-断连返回 disconnect_reason 与可用的原始 error：reset_by_peer、transport_timeout、keepalive_timeout、ssh_disconnect、remote_eof、transport_error。EOF 只说明连接关闭，不猜测设备空闲超时或重启；探测超时也不能证明设备一定已死机。保留句柄时优先 next_action=reconnect，绝不重放输入。已回收/关闭时返回 session_idle_expired/explicit_close 与 connect；最多保留 128 条、不含凭据的原因记录两小时，可能提前淘汰。未识别句柄报告 unknown_handle，说明可能关闭/回收/服务重启，不伪造设备原因。
+SSH 默认同时启用 TCP keepalive 和每 30s 的 SSH `keepalive@openssh.com` 协议探测，每次等回复最多 10s，仅一个探测在途。服务端否定回复也算有响应。keepalive 不输入字符，不能阻止设备重启或终端自身的登录超时。配置更改可唤醒探测调度；已在途探测按原截止时间完成。
+
+断连返回 disconnect_reason 与可用的原始 error：reset_by_peer、transport_timeout、keepalive_timeout、ssh_disconnect、remote_eof、transport_error。EOF 只说明连接关闭，不猜测设备空闲超时或重启；探测超时也不能证明设备一定已死机。保留句柄时优先 next_action=reconnect，绝不重放输入。显式关闭后返回 explicit_close 与 connect；最多保留 128 条、不含凭据的原因记录两小时，可能提前淘汰。未识别句柄报告 unknown_handle，说明可能已关闭或服务已重启，不伪造设备原因。
 
 SSH connect/reconnect 仅在该次结果附简短 peer：server（最多 96 字符软件标识）、host_key（SHA256 指纹），与同句柄上次观察值不同则附 host_key_changed=true。不在普通 read/send/list 中重复。失败重连不会把上次身份冒充为本次观测值。默认不校验策略不变；这是对端线索，不能证明镜像版本、物理设备身份或是否重启；不会自动执行 uname 等命令。
 
@@ -413,12 +414,11 @@ SSH connect/reconnect 仅在该次结果附简短 peer：server（最多 96 字�
 | read_only | false | 会话级输入保护，禁止 send、exec、上传、新建隧道及手动/自动信号；只能通过 connect/configure 设置，不能单次覆盖；已有任务和隧道继续 |
 | connect_timeout_ms | 10000 | TCP 连接、SSH 认证和初始 shell 建立，总范围 1..110000ms；已建连后修改供下次 reconnect 使用；新 connect 仍需显式传入配置字段 |
 | write_timeout_ms | 10000 | 输入写入或 exec channel 建立，1..110000ms |
-| session_idle_timeout_ms | 7200000（2h） | 无操作会话回收，0 禁用；最长一年；活动读写或运行中 exec 不回收 |
 | read_total_timeout_ms | 30000 | 从读取开始的总时限，1..110000ms；不影响 exec |
 | read_idle_timeout_ms | **500** | 从读取开始计算，收到端点字节后重置；0 禁用，最高 110000ms；不影响 exec |
 | exec_total_timeout_ms | 120000 | exec/task_wait 等待协议完成的独立总时限，1..300000ms；不受 read 超时与 end_pattern 影响；异步启动不建立后台运行计时器 |
 | term_on_timeout | true | 完成等待超时尝试一次 TERM；可单次覆盖；普通 read 超时、取消等待和输出上限不触发 |
-| ssh_keepalive_ms | 30000 | SSH 协议探测间隔，0 禁用；不发送终端输入、不刷新本地空闲计时；直连 Telnet 不使用，经 SSH 跳板的 Telnet 探测最后一个跳板 |
+| ssh_keepalive_ms | 30000 | SSH 协议探测间隔，0 禁用；不发送终端输入；直连 Telnet 不使用，经 SSH 跳板的 Telnet 探测最后一个跳板 |
 | ssh_keepalive_timeout_ms | 10000 | 单次 SSH 探测回复时限，1..110000ms；无回复关闭传输，未完成任务结果未知 |
 | tcp_keepalive_ms | 15000 | 系统 TCP keepalive 周期参数，0 禁用，最高一天；实际探测与失效时序取决于 OS |
 | line_end | SSH `\r`，Telnet `\r\n` | 可见转义文本，配置时按 UTF-8 与字节转义解码一次，最多 1024 字节；可为空 |
@@ -436,10 +436,10 @@ SSH connect/reconnect 仅在该次结果附简短 peer：server（最多 96 字�
 数字可传整数或只包含整数、四则运算、括号的字符串，例如：
 
 ```json
-{"session_idle_timeout_ms":"2*60*60*1000","max_output_bytes":"64*1024","read_idle_timeout_ms":500,"session":"s1"}
+{"max_output_bytes":"64*1024","read_idle_timeout_ms":500,"session":"s1"}
 ```
 
-不执行 eval、函数调用或变量；除法必须得到整数，表达式最长 128 字符，数值有界。read_only、connect_timeout_ms、session_idle_timeout_ms、tcp_keepalive_ms、ssh_keepalive_ms、ssh_keepalive_timeout_ms 是会话/连接配置，只能在 connect/configure 中设置；其余可按操作覆盖。
+不执行 eval、函数调用或变量；除法必须得到整数，表达式最长 128 字符，数值有界。read_only、connect_timeout_ms、tcp_keepalive_ms、ssh_keepalive_ms、ssh_keepalive_timeout_ms 是会话/连接配置，只能在 connect/configure 中设置；其余可按操作覆盖。
 
 ### 多人串口旁观
 
@@ -553,7 +553,7 @@ read_available 立即返回当前未读数据；read_until 从未读游标开始
 
 输出统一为有效 UTF-8，不默认剥离 ANSI 或改变换行。跨网络包的半个字符在增量读取中保留；EOF、已完成 exec 或显式历史读取按错误策略处理残缺字节。error 策略不会因解码错误关闭连接，可以换策略再读。必要的字节转义作为整体展示，不切碎。
 
-每个 stream/exec 任务历史保留 1MiB，more 表示后面还有数据；start/end 为原始字节偏移，不是显示字符下标。增量读取推进对应 stream/任务的游标；read_history/read_tail 不推进。read_history 默认从仍保留的最早位置开始，用 offset=end 分页，不会无限等待未来输出。dropped_bytes 明确报告请求位置之前已被覆盖的字节。显式 close 会丢弃全部缓冲，后续读取失败；远端自然关闭后尚可读取保留数据，直到回收或 close。
+每个 stream/exec 任务历史保留 1MiB，more 表示后面还有数据；start/end 为原始字节偏移，不是显示字符下标。增量读取推进对应 stream/任务的游标；read_history/read_tail 不推进。read_history 默认从仍保留的最早位置开始，用 offset=end 分页，不会无限等待未来输出。dropped_bytes 明确报告请求位置之前已被覆盖的字节。显式 close 会丢弃全部缓冲，后续读取失败；远端自然关闭后尚可读取保留数据，直到显式关闭或重连。
 
 ## exec 登录环境与输出投影
 
@@ -613,9 +613,9 @@ task_wait({"handle":"task22"})
 task_release({"handle":"task22"})
 ```
 
-每连接最多 8 个未完成任务、16 条保留记录；全局最多 64 个未完成任务、128 条记录。运行中/未知任务不自动淘汰以腾出容量；完成记录保留 30min，达到容量时可提前淘汰最旧且无活动操作的完成记录。读取被淘汰的 handle 明确报 unknown or expired，不切换到其他任务、不重放。会话被关闭、重连或回收时任务记录一起清理。
+每连接最多 8 个未完成任务、16 条保留记录；全局最多 64 个未完成任务、128 条记录。运行中/未知任务不自动淘汰以腾出容量；完成记录保留 30min，达到容量时可提前淘汰最旧且无活动操作的完成记录。读取被淘汰的 handle 明确报 unknown or expired，不切换到其他任务、不重放。会话关闭或重连时任务记录一起清理。
 
-**exec 不再有 110 秒无输出保护。** 无活动调用且无活跃任务的会话默认 2h 回收，可设 session_idle_timeout_ms=0 禁用；安静的后台任务不因无输出被关闭。连接/握手/写入截止时间、单次调用上限、TCP keepalive 继续有效。
+**exec 不再有 110 秒无输出保护。** 后台任务不因无输出被关闭。连接/握手/写入截止时间、单次调用上限、TCP keepalive 继续有效。
 
 收集输出但返回空文本时附 `comment`，区分无新数据、等待超时、命令已结束、历史范围为空、不完整字符、输出预算不足及错误/关闭。它解释本次观察，不保证设备没有发送内容，不证明执行或认证成功。collect_output=false 不收集输出，也不会误报“设备没有返回”。结构化 reason/state/退出信息与发送回执仍是判断依据。
 
@@ -669,4 +669,4 @@ sh scripts/build.sh
 
 例如 `tunnel_open({"session":"s1","type":"local","target_host":"127.0.0.1","target_port":5556})` 后，本地 Python 可连接返回的 listen_address 访问远端 QMP。动态模式仅支持 SOCKS5 无认证 CONNECT（TCP），不支持 UDP、TUN/TAP 或 Unix socket；远程绑定范围受 SSH 服务器配置影响。
 
-`tunnel_list(session)` 查看监听与连接状态；`tunnel_close(session, handle)` 关闭监听、连接并释放记录。每会话最多 16 个记录，全局最多 64 个监听，每监听最多 64 个 socket。建连/握手/写阻塞有界，空闲读取上限 2h，活跃连接阻止会话空闲回收。断线/reconnect 关闭旧隧道，不自动恢复，关闭的记录可显式释放。SSH 转发建连阻塞超时时可能关闭共享 transport。
+`tunnel_list(session)` 查看监听与连接状态；`tunnel_close(session, handle)` 关闭监听、连接并释放记录。每会话最多 16 个记录，全局最多 64 个监听，每监听最多 64 个 socket。建连、握手和阻塞写入仍有时限。隧道建立后，即使某个方向长期没有数据，也不会因此关闭转发连接或共享 SSH 连接。断线/reconnect 关闭旧隧道，不自动恢复，关闭的记录可显式释放。SSH 转发建连阻塞超时时可能关闭共享 transport。

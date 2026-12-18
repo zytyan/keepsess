@@ -88,6 +88,22 @@ func (s *Session) discardTasksLocked() {
 	s.tasks = nil
 }
 
+// Completed records expire even when there are no more tool calls.
+// Keep pruning after transport failure until close or reconnect disposes the session.
+func (s *Session) watchTasks() {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for now := range ticker.C {
+		s.mu.Lock()
+		if s.disposed {
+			s.mu.Unlock()
+			return
+		}
+		s.pruneTasksLocked(now)
+		s.mu.Unlock()
+	}
+}
+
 func (s *Session) pruneTasksLocked(now time.Time) {
 	for handle, t := range s.tasks {
 		t.out.mu.Lock()
@@ -194,7 +210,7 @@ func (m *Manager) allocateTask(s *Session, c Config, interactive, pty bool, name
 	now := time.Now()
 	t := &Task{session: s, sequence: m.nextTask + m.nextShell, out: &Session{
 		events: s.events, epoch: s.epoch, id: s.id, name: name, handle: handle, webShell: webKind == "web_session_open", protocol: "ssh", mode: "exec", state: "starting",
-		config: c, interactive: interactive, pty: pty, connected: true, running: true, active: 1, last: now, lastUse: now,
+		config: c, interactive: interactive, pty: pty, connected: true, running: true, active: 1, last: now,
 		notify: make(chan struct{}, 1), done: make(chan struct{}),
 	}}
 	if webKind != "" {
@@ -254,7 +270,6 @@ func (m *Manager) startTask(ctx context.Context, s *Session, r Request, c Config
 		return Result{}, errors.New("session unavailable; nothing sent")
 	}
 	s.active++
-	s.lastUse = time.Now()
 	readOnly := s.config.ReadOnly
 	s.mu.Unlock()
 	defer s.touch(-1)
@@ -629,10 +644,8 @@ func (m *Manager) lookupTask(handle string, webShell bool) (*Task, error) {
 		if t != nil && !s.disposed && !s.reconnecting {
 			t.out.mu.Lock()
 			t.out.active++
-			t.out.lastUse = time.Now()
 			t.out.mu.Unlock()
 			s.active++
-			s.lastUse = time.Now()
 			s.mu.Unlock()
 			return t, nil
 		}
@@ -656,7 +669,6 @@ func (m *Manager) TaskList(session string) ([]Result, error) {
 		s.mu.Lock()
 		s.pruneTasksLocked(time.Now())
 		if !s.disposed && !s.reconnecting {
-			s.lastUse = time.Now()
 			for _, t := range s.tasks {
 				if !t.out.webShell {
 					out = append(out, t.out.status())

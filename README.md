@@ -72,7 +72,7 @@ Agent 重启后，在空实例中调用 `restore(instance_id="之前的ID")`，�
 - 所有配置参数放在顶层；connect/configure 修改会话默认值，操作参数只影响本次。全部 31 个工具统一可发现，提供完整参数说明，无需切换发现分组。
 - `help()` 列目录，`help(topic="exec")` 查看工具，`query` 搜索内置帮助。
 - Python 优先 `send_text` / `sendline_text`：普通字符串已解释 `"\r"`、`"\x03"`。仅在需要显式解码可见转义文本时使用 `*_escaped`；`line_end` 配置仍使用可见转义，例如 `r"\r"`。
-- 会话默认连续 2h 无操作且无活跃任务后回收，可用 session_idle_timeout_ms=0 禁用。exec 仅在恰好保留一个会话时可省略 session，多会话必须明确指定。
+- SSH/Telnet 会话和已建立的隧道不会因空闲断开。用 close 或 close_all 释放不再使用的会话。exec 仅在恰好保留一个会话时可省略 session，多会话必须明确指定。
 - 默认增量输出，每页 64KiB；长任务返回 handle 后继续 wait/read，不重复提交。单 RPC 上限 115 秒；exec 默认等待 120 秒，配置等待超时默认尝试 TERM，RPC 预算到期不发 TERM。
 - 空输出、超时和本地写入成功都不证明远端执行或认证成功。缺失退出状态表示结果未知；断连后显式重连，不自动重放命令或凭据。
 

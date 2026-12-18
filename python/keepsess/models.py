@@ -170,7 +170,6 @@ class Config(Record):
     read_only: bool | None = None
     connect_timeout_ms: int | None = None
     write_timeout_ms: int | None = None
-    session_idle_timeout_ms: int | None = None
     read_total_timeout_ms: int | None = None
     read_idle_timeout_ms: int | None = None
     exec_total_timeout_ms: int | None = None

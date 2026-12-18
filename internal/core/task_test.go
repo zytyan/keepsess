@@ -286,12 +286,13 @@ func TestTaskRetentionCloseReconnectAndNoSilenceExpiry(t *testing.T) {
 	a := run(t, m, "exec", Request{Session: id, Command: "silent", CollectOutput: noCollect()})
 	s, _ := m.Get(id)
 	s.mu.Lock()
-	s.last, s.lastUse = time.Now().Add(-time.Hour), time.Now().Add(-time.Hour)
+	s.last = time.Now().Add(-3 * time.Hour)
 	s.tasks[a.Handle].out.mu.Lock()
 	s.tasks[a.Handle].out.last = s.last
 	s.tasks[a.Handle].out.mu.Unlock()
+	s.pruneTasksLocked(time.Now().Add(3 * time.Hour))
 	s.mu.Unlock()
-	if s.expire(time.Now()) || !s.status().Connected {
+	if !s.status().Connected {
 		t.Fatal("silent background task reclaimed")
 	}
 	if _, err := m.Reconnect(context.Background(), id); err == nil {
@@ -529,7 +530,7 @@ func TestGlobalTaskLimitsAndRejectedStartup(t *testing.T) {
 	m := manager(t)
 	for i := 0; i < MaxGlobalRunningTasks/MaxRunningTasks+1; i++ {
 		id := fmt.Sprintf("s%d", i+1)
-		s := &Session{id: id, protocol: "ssh", mode: "exec", config: DefaultConfig("ssh"), connected: true, last: time.Now(), lastUse: time.Now(), notify: make(chan struct{}, 1), done: make(chan struct{})}
+		s := &Session{id: id, protocol: "ssh", mode: "exec", config: DefaultConfig("ssh"), connected: true, last: time.Now(), notify: make(chan struct{}, 1), done: make(chan struct{})}
 		s.newExec = func() (execChannel, error) {
 			return &fakeExecChannel{
 				startFn:  func(string, *Session) error { return nil },

@@ -259,57 +259,9 @@ func (m *Manager) Tunnel(ctx context.Context, action string, r TunnelRequest) (a
 				}
 				stageTimer.Stop()
 				a.SetDeadline(time.Time{})
-				// Bound stalled copies, retaining TCP/SSH half-close semantics.
-				copySide := func(dst, src net.Conn) {
-					buf := make([]byte, 32768)
-					_, srcTCP := src.(*net.TCPConn)
-					_, dstTCP := dst.(*net.TCPConn)
-					var timer *time.Timer
-					armAbort := func(d time.Duration) {
-						if timer == nil {
-							timer = time.AfterFunc(d, func() { c.Close() })
-						} else {
-							timer.Reset(d)
-						}
-					}
-					defer func() {
-						if timer != nil {
-							timer.Stop()
-						}
-					}()
-					for {
-						src.SetReadDeadline(time.Now().Add(2 * time.Hour))
-						if !srcTCP {
-							armAbort(2 * time.Hour)
-						}
-						n, err := src.Read(buf)
-						if !srcTCP && timer != nil {
-							timer.Stop()
-						}
-						if n > 0 {
-							dst.SetWriteDeadline(time.Now().Add(15 * time.Second))
-							if !dstTCP {
-								armAbort(15 * time.Second)
-							}
-							written, werr := dst.Write(buf[:n])
-							if !dstTCP && timer != nil {
-								timer.Stop()
-							}
-							if werr != nil || written != n {
-								break
-							}
-						}
-						if err != nil {
-							break
-						}
-					}
-					if cw, ok := dst.(interface{ CloseWrite() error }); ok {
-						cw.CloseWrite()
-					}
-				}
 				ch := make(chan struct{})
-				go func() { copySide(b, a); close(ch) }()
-				copySide(a, b)
+				go func() { copyTunnelSide(b, a, c); close(ch) }()
+				copyTunnelSide(a, b, c)
 				a.Close()
 				b.Close()
 				<-ch
@@ -318,6 +270,41 @@ func (m *Manager) Tunnel(ctx context.Context, action string, r TunnelRequest) (a
 	}()
 	return t.info, nil
 }
+
+// A quiet direction can stay open indefinitely. Only stalled writes need a
+// deadline. SSH channels lack write deadlines, so abort their transport.
+func copyTunnelSide(dst, src net.Conn, transport io.Closer) {
+	buf := make([]byte, 32768)
+	_, tcp := dst.(*net.TCPConn)
+	var timer *time.Timer
+	for {
+		n, err := src.Read(buf)
+		if n > 0 {
+			const timeout = 15 * time.Second
+			if tcp {
+				dst.SetWriteDeadline(time.Now().Add(timeout))
+			} else if timer == nil {
+				timer = time.AfterFunc(timeout, func() { transport.Close() })
+			} else {
+				timer.Reset(timeout)
+			}
+			written, werr := dst.Write(buf[:n])
+			if timer != nil {
+				timer.Stop()
+			}
+			if werr != nil || written != n {
+				break
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	if cw, ok := dst.(interface{ CloseWrite() error }); ok {
+		cw.CloseWrite()
+	}
+}
+
 func socksTarget(c net.Conn) (string, error) {
 	var h [2]byte
 	if _, e := io.ReadFull(c, h[:]); e != nil {

@@ -159,8 +159,6 @@ class SyncMethods:
         read_only: bool | None = None,
         read_timeout_ms: int | str | None = None,
         read_total_timeout_ms: int | str | None = None,
-        session_idle_ms: int | str | None = None,
-        session_idle_timeout_ms: int | str | None = None,
         ssh_jumps: list[dict[str, Any]] | None = None,
         ssh_keepalive_ms: int | str | None = None,
         ssh_keepalive_timeout_ms: int | str | None = None,
@@ -213,8 +211,6 @@ class SyncMethods:
             'read_only': read_only,
             'read_timeout_ms': read_timeout_ms,
             'read_total_timeout_ms': read_total_timeout_ms,
-            'session_idle_ms': session_idle_ms,
-            'session_idle_timeout_ms': session_idle_timeout_ms,
             'ssh_jumps': ssh_jumps,
             'ssh_keepalive_ms': ssh_keepalive_ms,
             'ssh_keepalive_timeout_ms': ssh_keepalive_timeout_ms,
@@ -310,8 +306,6 @@ class SyncMethods:
         read_total_timeout_ms: int | str | None = None,
         session: str | None = None,
         session_id: str | None = None,
-        session_idle_ms: int | str | None = None,
-        session_idle_timeout_ms: int | str | None = None,
         ssh_keepalive_ms: int | str | None = None,
         ssh_keepalive_timeout_ms: int | str | None = None,
         strip_ansi: bool | None = None,
@@ -353,8 +347,6 @@ class SyncMethods:
             'read_total_timeout_ms': read_total_timeout_ms,
             'session': session,
             'session_id': session_id,
-            'session_idle_ms': session_idle_ms,
-            'session_idle_timeout_ms': session_idle_timeout_ms,
             'ssh_keepalive_ms': ssh_keepalive_ms,
             'ssh_keepalive_timeout_ms': ssh_keepalive_timeout_ms,
             'strip_ansi': strip_ansi,
@@ -379,7 +371,7 @@ class SyncMethods:
     def list(
         self,
     ) -> SessionList:
-        'List retained process-local sessions, names, transport/exec state, instance_id, api_contract, available_profiles (names only) and shared Web URL/status without consuming output. For unknown handles, inspect this list and task_list before any further input; handles may have closed, expired or belonged to a previous process. Never replay commands to recreate missing state.'
+        'List retained process-local sessions, names, transport/exec state, instance_id, api_contract, available_profiles (names only) and shared Web URL/status without consuming output. Sessions never expire from inactivity. Use close or close_all to release them. For unknown handles, inspect this list and task_list before any further input. Never replay commands to recreate missing state.'
         arguments = {
         }
         return self._invoke('list', arguments)
@@ -1420,8 +1412,6 @@ class AsyncMethods:
         read_only: bool | None = None,
         read_timeout_ms: int | str | None = None,
         read_total_timeout_ms: int | str | None = None,
-        session_idle_ms: int | str | None = None,
-        session_idle_timeout_ms: int | str | None = None,
         ssh_jumps: list[dict[str, Any]] | None = None,
         ssh_keepalive_ms: int | str | None = None,
         ssh_keepalive_timeout_ms: int | str | None = None,
@@ -1474,8 +1464,6 @@ class AsyncMethods:
             'read_only': read_only,
             'read_timeout_ms': read_timeout_ms,
             'read_total_timeout_ms': read_total_timeout_ms,
-            'session_idle_ms': session_idle_ms,
-            'session_idle_timeout_ms': session_idle_timeout_ms,
             'ssh_jumps': ssh_jumps,
             'ssh_keepalive_ms': ssh_keepalive_ms,
             'ssh_keepalive_timeout_ms': ssh_keepalive_timeout_ms,
@@ -1571,8 +1559,6 @@ class AsyncMethods:
         read_total_timeout_ms: int | str | None = None,
         session: str | None = None,
         session_id: str | None = None,
-        session_idle_ms: int | str | None = None,
-        session_idle_timeout_ms: int | str | None = None,
         ssh_keepalive_ms: int | str | None = None,
         ssh_keepalive_timeout_ms: int | str | None = None,
         strip_ansi: bool | None = None,
@@ -1614,8 +1600,6 @@ class AsyncMethods:
             'read_total_timeout_ms': read_total_timeout_ms,
             'session': session,
             'session_id': session_id,
-            'session_idle_ms': session_idle_ms,
-            'session_idle_timeout_ms': session_idle_timeout_ms,
             'ssh_keepalive_ms': ssh_keepalive_ms,
             'ssh_keepalive_timeout_ms': ssh_keepalive_timeout_ms,
             'strip_ansi': strip_ansi,
@@ -1640,7 +1624,7 @@ class AsyncMethods:
     async def list(
         self,
     ) -> SessionList:
-        'List retained process-local sessions, names, transport/exec state, instance_id, api_contract, available_profiles (names only) and shared Web URL/status without consuming output. For unknown handles, inspect this list and task_list before any further input; handles may have closed, expired or belonged to a previous process. Never replay commands to recreate missing state.'
+        'List retained process-local sessions, names, transport/exec state, instance_id, api_contract, available_profiles (names only) and shared Web URL/status without consuming output. Sessions never expire from inactivity. Use close or close_all to release them. For unknown handles, inspect this list and task_list before any further input. Never replay commands to recreate missing state.'
         arguments = {
         }
         return await self._invoke('list', arguments)

@@ -10,13 +10,14 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/zytyan/keepsess/internal/testutil"
 	"golang.org/x/crypto/ssh"
 )
 
-func TestSSHKeepaliveNegativeReplyIsHealthyAndDoesNotRefreshIdle(t *testing.T) {
+func TestSSHKeepaliveNegativeReplyIsHealthy(t *testing.T) {
 	var probes atomic.Int32
 	addr, _ := testutil.SSHWithGlobalRequests(t, func(req *ssh.Request) {
 		if req.Type == "keepalive@openssh.com" {
@@ -29,18 +30,9 @@ func TestSSHKeepaliveNegativeReplyIsHealthyAndDoesNotRefreshIdle(t *testing.T) {
 	o.Config = cfg(map[string]any{"ssh_keepalive_ms": 10, "ssh_keepalive_timeout_ms": 100, "read_only": true})
 	id := connect(t, m, o)
 	s, _ := m.Get(id)
-	s.mu.Lock()
-	lastUse := s.lastUse
-	s.mu.Unlock()
 	eventually(t, func() bool { return probes.Load() >= 3 })
-	s.mu.Lock()
-	unchanged := s.lastUse.Equal(lastUse)
-	s.mu.Unlock()
-	if !s.status().Connected || !unchanged {
-		t.Fatal("probe disconnected or refreshed tool idle")
-	}
-	if s.expire(lastUse.Add(time.Hour)) {
-		t.Fatal("default session expired before 2h")
+	if !s.status().Connected {
+		t.Fatal("negative keepalive reply disconnected the session")
 	}
 	if _, err := m.Configure(id, cfg(map[string]any{"ssh_keepalive_ms": 0})); err != nil {
 		t.Fatal(err)
@@ -51,14 +43,32 @@ func TestSSHKeepaliveNegativeReplyIsHealthyAndDoesNotRefreshIdle(t *testing.T) {
 	if probes.Load() != n {
 		t.Fatal("disabled probes continue")
 	}
-	if !s.expire(time.Now().Add(2*time.Hour + time.Second)) {
-		t.Fatal("idle session not reclaimed")
-	}
-	_, err := m.Get(id)
-	var lookup *SessionLookupError
-	if !errors.As(err, &lookup) || lookup.Reason != "session_idle_expired" || lookup.NextAction != "connect" {
-		t.Fatal(err)
-	}
+}
+
+func TestIdleSessionOutlivesCompletedTasks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, s, _ := localSession(t)
+		s.mode = "exec"
+		s.tasks = map[string]*Task{
+			"task1": {session: s, finished: time.Now(), out: &Session{completed: true}},
+		}
+		go s.watchTasks()
+		defer func() {
+			m.CloseAll()
+			time.Sleep(time.Second) // Let the task watcher observe disposal.
+		}()
+		time.Sleep(3 * time.Hour)
+		synctest.Wait()
+		s.mu.Lock()
+		remaining := len(s.tasks)
+		s.mu.Unlock()
+		if remaining != 0 {
+			t.Fatal("completed task was not pruned")
+		}
+		if got, err := m.Get(s.id); err != nil || got != s || !s.status().Connected {
+			t.Fatalf("idle session lost: %v", err)
+		}
+	})
 }
 
 func TestSSHKeepaliveTimeoutAndReconnect(t *testing.T) {
@@ -126,7 +136,7 @@ func TestDisconnectClassificationAndTombstoneBounds(t *testing.T) {
 	if len(m.retired) != retiredLimit {
 		t.Fatal(len(m.retired))
 	}
-	m.retired["old"] = retiredSession{"session_idle_expired", time.Now().Add(-3 * time.Hour)}
+	m.retired["old"] = retiredSession{"explicit_close", time.Now().Add(-3 * time.Hour)}
 	err = m.sessionErrorLocked("old")
 	if !strings.Contains(err.Error(), "unknown_handle") {
 		t.Fatal(err)
@@ -176,7 +186,7 @@ func TestSSHIdentityChangedOnlyAtConnectReconnect(t *testing.T) {
 
 func TestNewBudgetsAndRPCBudgetDoesNotTERM(t *testing.T) {
 	c := DefaultConfig("ssh")
-	if c.ExecTotalTimeoutMS != 120000 || c.SessionIdleTimeoutMS != 7200000 || c.MaxOutputBytes != 65536 {
+	if c.ExecTotalTimeoutMS != 120000 || c.MaxOutputBytes != 65536 {
 		t.Fatal(c)
 	}
 	if _, err := applyConfig(c, cfg(map[string]any{"exec_total_timeout_ms": 300000, "max_output_bytes": 524288}), true); err != nil {

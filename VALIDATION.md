@@ -2,7 +2,7 @@
 
 本文是按功能追加的历史实测记录，不是当前 API 规范。各节中的“当前”“默认”“新增”仅指当时构建；旧工具数量、standard/full/tool_profile、input_id、旧超时及输出上限均不应作为现行调用依据。当前规范见 [使用参考](docs/usage.md)、[AI skill](skills/keepsess/SKILL.md) 与 [开发约束](AGENTS.md)。
 
-当前实现：全部 30 工具固定发现、完整参数说明；无 tool_profile 参数，旧 TOML `[tools].profile` 兼容读取但忽略；会话空闲默认 2h，read 默认 total=30000ms/idle=500ms，exec 完成等待默认 120000ms（最高 300000ms），RPC 上限 115s；输出默认 64KiB、最高 512KiB，exec 无无输出静默保护。分发 skill 与 CLI 内嵌 skill 应保持一致。
+当前实现：全部 30 工具固定发现、完整参数说明；无 tool_profile 参数，旧 TOML `[tools].profile` 兼容读取但忽略；会话不因空闲断开，read 默认 total=30000ms/idle=500ms，exec 完成等待默认 120000ms（最高 300000ms），RPC 上限 115s；输出默认 64KiB、最高 512KiB，exec 无无输出静默保护。分发 skill 与 CLI 内嵌 skill 应保持一致。
 
 ## 工具引用与冷启动改进（2026-11-13）
 

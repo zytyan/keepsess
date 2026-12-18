@@ -54,20 +54,8 @@ func validateName(name string) error {
 	return nil
 }
 
-// Manager.mu is held. Expired aliases are removed before name reuse.
+// Manager.mu is held. Names are reserved on connect and released on close.
 func (m *Manager) resolveSessionLocked(ref string) string {
-	for name, id := range m.sessionNames {
-		if s := m.sessions[id]; s != nil {
-			s.mu.Lock()
-			disposed := s.disposed
-			s.mu.Unlock()
-			if disposed {
-				delete(m.sessionNames, name)
-			}
-		} else if m.pending[id] == nil {
-			delete(m.sessionNames, name)
-		}
-	}
 	if id := m.sessionNames[ref]; id != "" {
 		return id
 	}
@@ -104,7 +92,6 @@ func (m *Manager) RenameSession(ref, name string) (Result, error) {
 	s.name = name
 	s.recordLocked("session", nil, "", "", nil)
 	m.sessionNames[name] = id
-	s.lastUse = time.Now()
 	return s.statusLocked(), nil
 }
 
@@ -152,7 +139,6 @@ func (m *Manager) RenameTask(ref, name string) (Result, error) {
 	}
 	selected.out.name = name
 	selected.out.recordLocked("task", nil, "", "", nil)
-	s.lastUse = time.Now()
 	return selected.out.statusLocked(), nil
 }
 
